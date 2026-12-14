@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CuidaVet — Iniciar Sesión</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <style>
+    :root {
+      --bg: #f3f6f8;
+      --card: #ffffff;
+      --navy: #101927;
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #e6f4f1 0%, var(--bg) 60%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      color: var(--text);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.1);
+    }
+    .logo-banner {
+      background: var(--navy);
+      padding: 20px 24px 16px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .logo-banner img {
+      height: 150px;
+      width: auto;
+      display: block;
+      object-fit: contain;
+    }
+    .login-body {
+      padding: 22px 28px 26px;
+    }
+    .subtitle {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+      text-align: center;
+      font-weight: 500;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: #f1f5f9;
+      padding: 5px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 9px;
+      border-radius: 7px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    input:focus { outline: 2px solid rgba(15, 118, 110, 0.25); border-color: var(--primary); }
+    .btn-submit {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .btn-submit:hover { background: var(--primary-hover); }
+    .error-box {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--error-bg);
+      color: var(--error-text);
+      font-size: 13px;
+    }
+    .version-footer {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="logo-banner">
+      <img src="/logo-full.png" alt="CuidaVet — By Jensen" />
+    </div>
+
+    <div class="login-body">
+      <p class="subtitle">Gestión integral para clínicas y consultorios veterinarios</p>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tabVet" onclick="setRol('veterinaria')">Veterinaria</button>
+        <button type="button" class="tab-btn" id="tabAdmin" onclick="setRol('admin')">Administrador</button>
+      </div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="usuario">Usuario</label>
+          <input type="text" id="usuario" name="usuario" required autocomplete="username" placeholder="Ingresá tu usuario" />
+        </div>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Ingresá tu contraseña" />
+        </div>
+        <button type="submit" class="btn-submit" id="btnLogin">Ingresar</button>
+      </form>
+
+      <div class="error-box" id="errorBox"></div>
+
+      <div style="margin-top:14px;text-align:center;">
+        <button type="button" onclick="toggleRecuperar()" style="background:none;border:none;color:#0f766e;font-weight:600;cursor:pointer;font-size:13px;">
+          ¿Olvidaste tu contraseña?
+        </button>
+      </div>
+
+      <div id="boxRecuperar" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;">
+        <label for="recIdentificador" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">
+          Usuario o email de la veterinaria
+        </label>
+        <input type="text" id="recIdentificador" placeholder="Ej: vet_sanroque o clinica@mail.com" style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px;" />
+        <button type="button" onclick="solicitarRecuperacion()" style="width:100%;padding:9px;border:none;border-radius:8px;background:#101927;color:#fff;font-weight:600;cursor:pointer;">
+          Enviar solicitud de recuperación
+        </button>
+        <div id="recMsg" style="margin-top:8px;font-size:13px;font-weight:600;"></div>
+      </div>
+
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;text-align:center;">
+        <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">
+          ¿Todavía no sos cliente de CuidaVet?
+        </div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:10px;">
+          Comunicate para contratar el sistema para tu veterinaria:
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <a href="https://wa.me/5493775493128?text=Hola%20Facundo%2C%20quiero%20consultar%20para%20contratar%20CuidaVet" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;padding:9px 10px;border-radius:8px;background:#16a34a;color:#fff;font-size:13px;font-weight:700;text-decoration:none;">
+            WhatsApp
+          </a>
+          <button type="button" onclick="abrirModalContacto()" style="display:inline-flex;align-items:center;justify-content:center;padding:9px 10px;border:none;border-radius:8px;background:#101927;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">
+            Enviar Email
+          </button>
+        </div>
+        <div style="margin-top:8px;font-size:11.5px;color:#64748b;">
+          Tel: <strong>3775493128</strong> · <strong>Facundo.jensen92@gmail.com</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="version-footer" id="cvVersionBadge">
+    Ver 1.3 - Diciembre 2026 - Desarrollado por Facundo Jensen - Todos los derechos reservados
+  </div>
+
+  <!-- MODAL CONSULTA POR EMAIL -->
+  <div id="modalContacto" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:200;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;border-radius:14px;max-width:430px;width:100%;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.25);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:17px;color:#0f172a;">Enviar consulta por Email</h3>
+        <button type="button" onclick="cerrarModalContacto()" style="background:#f1f5f9;border:none;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;color:#334155;">Cerrar</button>
+      </div>
+      <p style="margin:0 0 12px;font-size:12.5px;color:#64748b;">
+        Destino: <strong>Facundo.jensen92@gmail.com</strong>
+      </p>
+      <form id="formContacto">
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Tu nombre / Veterinaria *</label>
+          <input id="cntNombre" required placeholder="Ej: Juan Pérez - Vet San Roque" style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;" />
+        </div>
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Tu Email o Teléfono *</label>
+          <input id="cntContacto" required placeholder="Ej: miclinica@gmail.com / 3775..." style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;" />
+        </div>
+        <div style="margin-bottom:12px;">
+          <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Consulta *</label>
+          <textarea id="cntMensaje" required rows="3" placeholder="Contanos sobre tu veterinaria o cualquier duda sobre CuidaVet..." style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;font-family:inherit;"></textarea>
+        </div>
+        <button type="submit" id="btnEnviarConsulta" style="width:100%;padding:11px;border:none;border-radius:8px;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">
+          Enviar consulta ahora
+        </button>
+      </form>
+      <div id="cntMsg" style="margin-top:10px;font-size:12.5px;font-weight:600;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;">
+        <button type="button" onclick="abrirGmailWeb()" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-size:12.5px;font-weight:700;cursor:pointer;">
+          Abrir en Gmail Web
+        </button>
+        <button type="button" onclick="copiarEmailContacto()" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-size:12.5px;font-weight:700;cursor:pointer;">
+          Copiar email
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let rolActual = 'veterinaria';
+
+    function setRol(rol) {
+      rolActual = rol;
+      document.getElementById('tabVet').classList.toggle('active', rol === 'veterinaria');
+      document.getElementById('tabAdmin').classList.toggle('active', rol === 'admin');
+      document.getElementById('errorBox').style.display = 'none';
+    }
+
+    function toggleRecuperar() {
+      const box = document.getElementById('boxRecuperar');
+      box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    }
+
+    async function solicitarRecuperacion() {
+      const identificador = document.getElementById('recIdentificador').value.trim();
+      const msg = document.getElementById('recMsg');
+      msg.textContent = '';
+
+      try {
+        const res = await fetch('/api/recuperar-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identificador })
+        });
+        const data = await res.json();
+        msg.style.color = res.ok ? '#0f766e' : '#b91c1c';
+        msg.textContent = data.mensaje || data.error;
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = 'Error de conexión con el servidor.';
+      }
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errorBox = document.getElementById('errorBox');
+      errorBox.style.display = 'none';
+
+      const usuario = document.getElementById('usuario').value.trim();
+      const password = document.getElementById('password').value;
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rol: rolActual, usuario, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorBox.textContent = data.error || 'No se pudo iniciar sesión.';
+          errorBox.style.display = 'block';
+          return;
+        }
+
+        if (data.rol === 'admin') {
+          if (data.token) sessionStorage.setItem('cuidavet_jwt', data.token);
+          window.location.href = '/admin.html';
+        } else {
+          if (data.token) sessionStorage.setItem('cuidavet_jwt', data.token);
+          sessionStorage.setItem('cuidavet_vet', JSON.stringify(data.veterinaria));
+          if (data.alerta_vencimiento) {
+            sessionStorage.setItem('cuidavet_alerta_login', JSON.stringify(data.alerta_vencimiento));
+          } else {
+            sessionStorage.removeItem('cuidavet_alerta_login');
+          }
+          window.location.href = '/app.html';
+        }
+      } catch (err) {
+        errorBox.textContent = 'Error de conexión con el servidor.';
+        errorBox.style.display = 'block';
+      }
+    });
+
+    function abrirModalContacto() {
+      document.getElementById('cntMsg').textContent = '';
+      document.getElementById('modalContacto').style.display = 'flex';
+    }
+
+    function cerrarModalContacto() {
+      document.getElementById('modalContacto').style.display = 'none';
+    }
+
+    function abrirGmailWeb() {
+      const nom = (document.getElementById('cntNombre').value || '').trim();
+      const con = (document.getElementById('cntContacto').value || '').trim();
+      const men = (document.getElementById('cntMensaje').value || '').trim();
+      const cuerpo = [
+        nom ? `Nombre / Veterinaria: ${nom}` : '',
+        con ? `Contacto: ${con}` : '',
+        men || 'Hola Facundo, quiero consultar para contratar CuidaVet.'
+      ].filter(Boolean).join('\n');
+      const url = `https://mail.google.com/mail/?view=cm&fs=1&to=Facundo.jensen92@gmail.com&su=${encodeURIComponent('Consulta para contratar CuidaVet')}&body=${encodeURIComponent(cuerpo)}`;
+      window.open(url, '_blank', 'noopener');
+    }
+
+    function copiarEmailContacto() {
+      const msg = document.getElementById('cntMsg');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText('Facundo.jensen92@gmail.com').then(() => {
+          msg.style.color = '#0f766e';
+          msg.textContent = 'Email copiado: Facundo.jensen92@gmail.com';
+        });
+      } else {
+        msg.style.color = '#0f766e';
+        msg.textContent = 'Email: Facundo.jensen92@gmail.com';
+      }
+    }
+
+    document.getElementById('formContacto').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('cntMsg');
+      const btn = document.getElementById('btnEnviarConsulta');
+      btn.disabled = true;
+      msg.style.color = '#334155';
+      msg.textContent = 'Enviando consulta...';
+      try {
+        const res = await fetch('/api/contacto-comercial', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nombre: document.getElementById('cntNombre').value.trim(),
+            contacto: document.getElementById('cntContacto').value.trim(),
+            mensaje: document.getElementById('cntMensaje').value.trim()
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          msg.style.color = '#0f766e';
+          msg.textContent = data.mensaje;
+          document.getElementById('formContacto').reset();
+        } else {
+          msg.style.color = '#b45309';
+          msg.textContent = data.error || 'Usá el botón "Abrir en Gmail Web" de abajo para enviarlo al instante.';
+        }
+      } catch (_) {
+        msg.style.color = '#b45309';
+        msg.textContent = 'No se pudo conectar. Usá el botón "Abrir en Gmail Web" de abajo.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

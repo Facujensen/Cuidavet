@@ -1,0 +1,763 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CuidaVet — Panel Veterinaria</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #eef3f2; color: #1e293b; }
+    .topbar { background: linear-gradient(90deg, #0f766e, #0d9488); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(15,23,42,0.12); }
+    .brand-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-logo { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
+    .brand { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.3px; }
+    .vet-tag { font-size: 0.9rem; background: rgba(255,255,255,0.18); padding: 3px 10px; border-radius: 999px; font-weight: 600; }
+    .vet-loc { font-size: 0.8rem; color: #ccfbf1; font-weight: 600; }
+    .navwrap { background: #ffffff; border-bottom: 1px solid #cbd5e1; padding: 8px 24px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab { border: none; background: transparent; color: #475569; padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 0.92rem; cursor: pointer; transition: all 0.15s; }
+    .tab:hover { background: #f1f5f9; color: #0f172a; }
+    .tab.active { background: #ccfbf1; color: #0f766e; }
+    .container { max-width: 1180px; margin: 14px auto; padding: 0 18px 36px; }
+    .sec { display: none; }
+    .sec.active { display: block; }
+    .panel { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .panel-head h2 { margin: 0; font-size: 1.3rem; color: #0f172a; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+    .kpi span { display: block; font-size: 0.8rem; color: #64748b; font-weight: 600; margin-bottom: 4px; }
+    .kpi strong { font-size: 1.25rem; color: #0f172a; }
+    .kpi.clickable { cursor: pointer; transition: transform 0.12s, border-color 0.12s, background 0.12s; }
+    .kpi.clickable:hover { transform: translateY(-1px); border-color: #0f766e; }
+    .kpi.selected { background: #f0fdfa; border-color: #0f766e; box-shadow: 0 0 0 2px rgba(15,118,110,0.14); }
+    .btn { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+    .btn:hover { background: #115e59; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-ghost { background: rgba(255,255,255,0.18); color: #fff; }
+    .btn-ghost:hover { background: rgba(255,255,255,0.28); }
+    .btn-sm { padding: 6px 11px; font-size: 0.82rem; }
+    .btn-sec { background: #475569; color: #fff; }
+    .btn-sec:hover { background: #334155; }
+    .btn-del { background: #b91c1c; color: #fff; }
+    .btn-del:hover { background: #991b1b; }
+    .btn-vino { background: #0f766e; color: #fff; }
+    .btn-novino { background: #b45309; color: #fff; }
+    .btn-novino:hover { background: #92400e; }
+    input[type="date"], input[type="month"] { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; color: #0f172a; background: #fff; }
+    .tbl-wrap { overflow-x: auto; }
+    .tbl-scroll-10 { max-height: 460px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
+    th { background: #f8fafc; color: #334155; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.3px; position: sticky; top: 0; z-index: 1; }
+    tbody tr:hover { background: #f8fafc; }
+    .tbl-row-btn { cursor: pointer; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .field label { display: block; font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
+    .field input, .field select, input.search-inp { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; color: #0f172a; background: #fff; }
+    .field input:focus, .field select:focus, input.search-inp:focus { outline: none; border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,0.14); }
+    input.search-inp { width: 250px; max-width: 100%; }
+    .msg-line { margin-top: 10px; font-size: 0.88rem; font-weight: 600; color: #0f766e; min-height: 18px; }
+    .msg-line.err { color: #b91c1c; }
+    .badge { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; }
+    .badge-teal { background: #ccfbf1; color: #0f766e; }
+    .badge-slate { background: #e2e8f0; color: #334155; }
+    .badge-amber { background: #fef3c7; color: #92400e; }
+    .badge-red { background: #fee2e2; color: #b91c1c; }
+    .sub-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.88rem; }
+    .comp-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.88rem; }
+    .est-pend { color: #92400e; font-weight: 700; }
+    .est-vino { color: #0f766e; font-weight: 700; }
+    .est-novino { color: #b91c1c; font-weight: 700; }
+
+    /* POS Stock y Ventas */
+    .cv-pos-top-grid { display: grid; grid-template-columns: 2.2fr 78px 1.15fr 0.95fr 1.15fr auto; gap: 8px; align-items: end; margin-bottom: 10px; }
+    .cv-pos-prod-inputs { display: grid; grid-template-columns: 1fr 1.2fr; gap: 6px; }
+    .cv-pos-layout { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; align-items: start; margin-top: 6px; }
+    .cv-pos-visor { background: #101815; color: #f4fbf8; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; border: 1px solid #24362f; }
+    .cv-pos-visor-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #a7c4b8; margin-bottom: 5px; }
+    .cv-pos-visor-total { display: flex; justify-content: space-between; align-items: center; padding-top: 7px; margin-top: 5px; border-top: 1px solid rgba(255,255,255,0.14); font-size: 26px; font-weight: 800; color: #34d399; }
+    .cv-pos-stack-acciones { display: flex; flex-direction: column; gap: 8px; }
+    .cv-pos-btn-grande { width: 100%; padding: 12px 14px; font-size: 14px; font-weight: 700; border-radius: 9px; text-align: center; }
+    .cv-pos-comprobante-box { background: #f6faf8; border: 1px solid #d5e4dd; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+    .cv-pos-comprobante-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #1f5c46; margin-bottom: 6px; }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-soporte { background: #ffffff; color: #0f766e; font-weight: 800; letter-spacing: 0.3px; }
+    .btn-soporte:hover { background: #f0fdfa; }
+
+    /* Modales */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.52); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 20px; box-shadow: 0 18px 40px rgba(15,23,42,0.22); }
+    .modal-box.wide { max-width: 780px; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+    .modal-head h3 { margin: 0; font-size: 1.1rem; color: #0f172a; }
+    .modal-grid { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; font-size: 0.92rem; margin-bottom: 16px; }
+    .modal-lbl { color: #64748b; font-weight: 600; }
+    .modal-val { color: #0f172a; font-weight: 600; word-break: break-word; }
+
+    @page { size: A4 portrait; margin: 12mm; }
+    @media (max-width: 960px) { .cv-pos-top-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .cv-pos-prod-inputs { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .cv-pos-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <img src="/logo-icon.png" alt="CuidaVet" class="brand-logo" />
+      <div class="brand">CuidaVet</div>
+      <div class="vet-tag" id="vetInfo">Cargando...</div>
+      <span class="vet-loc" id="vetUbicacion"></span>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-soporte" id="btnSoporte">SOPORTE</button>
+      <button type="button" class="btn btn-ghost" id="btnSalir">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <div id="bannerVencimiento" style="display:none;background:#fef3c7;border-bottom:1px solid #f59e0b;color:#92400e;padding:9px 24px;font-size:0.88rem;font-weight:700;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"></div>
+
+  <nav class="navwrap">
+    <button type="button" class="tab active" data-tab="secVet">Mi Veterinaria</button>
+    <button type="button" class="tab" data-tab="secPac">Pacientes e Historia</button>
+    <button type="button" class="tab" data-tab="secStock">Stock y Ventas</button>
+    <button type="button" class="tab" data-tab="secCta">Cuentas Corrientes</button>
+    <button type="button" class="tab" data-tab="secCaja">Cierre de Caja</button>
+    <button type="button" class="tab" data-tab="secTurnos">Calendario y Turnos</button>
+    <button type="button" class="tab" data-tab="secEgresos">Egresos</button>
+    <button type="button" class="tab" data-tab="secMetricas">Métricas</button>
+    <button type="button" class="tab" data-tab="secConfig">Configuración</button>
+  </nav>
+
+  <main class="container">
+    <!-- 1. MI VETERINARIA -->
+    <section id="secVet" class="sec active">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Movimiento diario</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="date" id="fechaDia" />
+            <button type="button" class="btn" id="btnActualizarDia">Actualizar</button>
+            <button type="button" class="btn btn-sec btn-sm" id="btnToggleDia">Ocultar detalle</button>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi clickable selected" data-medio="TODOS" id="kpiTotal"><span>Total vendido</span><strong id="vTotal">$0</strong></div>
+          <div class="kpi clickable" data-medio="EFECTIVO" id="kpiEfec"><span>Efectivo neto</span><strong id="vEfec">$0</strong></div>
+          <div class="kpi clickable" data-medio="TRANSFERENCIA" id="kpiTrans"><span>Transferencia neta</span><strong id="vTrans">$0</strong></div>
+          <div class="kpi clickable" data-medio="CUENTA_CORRIENTE" id="kpiCta"><span>En cuenta corriente</span><strong id="vCta">$0</strong></div>
+        </div>
+        <p style="margin:0 0 12px;color:#64748b;font-size:.86rem">Hacé clic en efectivo, transferencia o cuenta corriente para ver la composición detallada del saldo.</p>
+
+        <div id="diaBody">
+          <div class="comp-bar">
+            <div id="compResumen">Composición: Mostrando todos los medios</div>
+            <button type="button" class="btn btn-sec btn-sm" id="btnLimpiarMedio">Ver todos</button>
+          </div>
+
+          <div class="tbl-wrap tbl-scroll-10">
+            <table>
+              <thead>
+                <tr><th>FECHA</th><th>CLIENTE</th><th>MEDIO</th><th>DETALLE</th><th>TOTAL</th></tr>
+              </thead>
+              <tbody id="tbDia"><tr><td colspan="5">Sin datos cargados.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="boxTurnosHoy">
+        <div class="panel-head">
+          <h2>Turnos de hoy</h2>
+          <span class="badge badge-teal" id="cntTurnosHoy">0 pendiente(s)</span>
+        </div>
+        <div class="sub-strip" id="subTurnosHoy">Turnos programados para la fecha seleccionada. Marcá si vino o no vino.</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>HORA</th>
+                <th>MASCOTA</th>
+                <th>DUEÑO / TEL.</th>
+                <th>MOTIVO</th>
+                <th>ESTADO</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="tbTurnosHoy">
+              <tr><td colspan="6">Cargando turnos de hoy...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. PACIENTES E HISTORIA -->
+    <section id="secPac" class="sec">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Nuevo paciente</h2>
+          <span class="badge badge-teal">Alta rápida</span>
+        </div>
+        <form id="fPac" class="form-grid">
+          <div class="field"><label>Mascota *</label><input name="nombre_mascota" required /></div>
+          <div class="field"><label>Tipo *</label><input name="tipo_mascota" placeholder="Perro, Gato..." required /></div>
+          <div class="field"><label>Raza</label><input name="raza" /></div>
+          <div class="field"><label>Edad</label><input name="edad" /></div>
+          <div class="field"><label>Peso</label><input name="peso" /></div>
+          <div class="field"><label>Dueño *</label><input name="dueno_nombre" required /></div>
+          <div class="field"><label>Teléfono *</label><input name="dueno_telefono" required /></div>
+          <div class="field" style="align-self:end"><button type="submit" class="btn">Guardar paciente</button></div>
+        </form>
+        <div id="msgPac" class="msg-line"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Pacientes</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="qPac" class="search-inp" placeholder="Buscar por código, mascota o dueño..." />
+            <button type="button" class="btn btn-sm" id="btnBuscPac">Buscar</button>
+            <button type="button" class="btn btn-sec btn-sm" id="btnLimpiarPac">Todos</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>CÓD.</th><th>MASCOTA</th><th>TIPO / RAZA</th><th>PESO</th><th>DUEÑO</th><th>TELÉFONO</th><th>ACCIONES</th></tr></thead>
+            <tbody id="tbPac"><tr><td colspan="7">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="boxHist" style="display:none">
+        <div class="panel-head">
+          <h2 id="titHist">Historia clínica</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="color:#dc2626;font-weight:800;font-size:0.82rem;letter-spacing:0.3px">NO TE OLVIDES DE AGENDAR TU PRÓXIMO TURNO</span>
+            <button type="button" class="btn btn-sec btn-sm" id="btnCerrarHist">Cerrar</button>
+          </div>
+        </div>
+        <div class="sub-strip" id="histMeta"></div>
+        <form id="fHist" class="form-grid" style="margin-bottom:14px">
+          <div class="field"><label>Tipo</label><select name="tipo_registro"><option value="Control">Control</option><option value="Vacunación">Vacunación</option><option value="Patología">Patología</option><option value="Atención">Atención</option></select></div>
+          <div class="field"><label>Fecha</label><input type="date" name="fecha" id="fHistFecha" /></div>
+          <div class="field"><label>Monto ($)</label><input type="number" step="0.01" min="0" name="monto_atencion" value="0" /></div>
+          <div class="field"><label>Cobro</label><select name="cobrado_en"><option value="NO_COBRADO">No cobrado</option><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option><option value="CUENTA_CORRIENTE">Cuenta corriente</option></select></div>
+          <div class="field"><label>Peso actual</label><input name="peso_actualizado" /></div>
+          <div class="field" style="grid-column:span 2"><label>Detalle *</label><input name="detalle" id="hDetalle" required /></div>
+          <div class="field" style="align-self:end"><button type="submit" class="btn">Agregar registro</button></div>
+        </form>
+        <div id="msgHist" class="msg-line"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>FECHA</th><th>TIPO</th><th>DETALLE</th><th>MONTO</th><th>COBRO</th></tr></thead>
+            <tbody id="tbHist"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. STOCK Y VENTAS -->
+    <section id="secStock" class="sec">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Nueva venta</h2>
+          <span class="badge badge-teal">Punto de venta</span>
+        </div>
+
+        <div class="cv-pos-top-grid">
+          <div class="field">
+            <label>Producto</label>
+            <div class="cv-pos-prod-inputs">
+              <input id="cvBuscadorVentaProd" type="search" placeholder="Filtrar producto..." />
+              <select id="vProd"><option value="">Seleccionar producto...</option></select>
+            </div>
+          </div>
+          <div class="field"><label>Cantidad</label><input type="number" id="vCant" min="1" value="1" /></div>
+          <div class="field"><label>Cliente</label><input id="vCli" placeholder="Consumidor final" /></div>
+          <div class="field"><label>Teléfono</label><input id="vTel" placeholder="Opcional" /></div>
+          <div class="field"><label>Medio de pago</label><select id="vMedio"><option value="EFECTIVO">EFECTIVO</option><option value="TRANSFERENCIA">TRANSFERENCIA</option><option value="CUENTA_CORRIENTE">CUENTA_CORRIENTE</option></select></div>
+          <div class="field"><button type="button" class="btn" id="btnAddCart">Agregar</button></div>
+        </div>
+
+        <div class="cv-pos-layout">
+          <div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>PRODUCTO</th><th>CANT.</th><th>UNITARIO</th><th>SUBTOTAL</th><th>ACCIÓN</th></tr></thead>
+                <tbody id="tbCart"><tr><td colspan="5">Carrito vacío.</td></tr></tbody>
+              </table>
+            </div>
+
+            <div class="cv-pos-comprobante-box">
+              <div class="cv-pos-comprobante-title">Datos del comprobante y facturación</div>
+              <div class="form-grid">
+                <div class="field"><label>Nro. Comprobante</label><input id="cvNroComp" placeholder="0001-00000001" /></div>
+                <div class="field"><label>Descuento (%)</label><input type="number" id="cvDescPct" min="0" max="100" step="1" value="0" /></div>
+                <div class="field"><label>CUIT / DNI cliente</label><input id="vDocFiscal" placeholder="CUIT 11 dígitos o DNI" /></div>
+                <div class="field"><label>Condición IVA cliente</label>
+                  <select id="vCondIva">
+                    <option value="CONSUMIDOR_FINAL">Consumidor Final</option>
+                    <option value="MONOTRIBUTO">Responsable Monotributo</option>
+                    <option value="RESPONSABLE_INSCRIPTO">IVA Responsable Inscripto</option>
+                    <option value="EXENTO">IVA Sujeto Exento</option>
+                  </select>
+                </div>
+                <div class="field"><label>Domicilio fiscal</label><input id="vDomFiscal" placeholder="Opcional" /></div>
+                <div class="field"><label>Observaciones</label><input id="cvObsComp" placeholder="Opcional" /></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="cvCajaPosPanel">
+            <div class="cv-pos-visor">
+              <div class="cv-pos-visor-row"><span>Subtotal</span><span id="cvVisorSub">$0</span></div>
+              <div class="cv-pos-visor-row"><span>Descuento</span><span id="cvVisorDesc">-$0</span></div>
+              <div class="cv-pos-visor-total"><span>TOTAL</span><span id="cvVisorTot">$0</span></div>
+            </div>
+            <div class="cv-pos-stack-acciones">
+              <button type="button" class="btn cv-pos-btn-grande" id="btnCompX">Comprobante X</button>
+              <button type="button" class="btn cv-pos-btn-grande" id="btnFacElec" style="background:#1d4ed8">Factura Electrónica</button>
+              <button type="button" class="btn btn-sec cv-pos-btn-grande" id="btnVaciarCart">Vaciar</button>
+            </div>
+            <div id="msgVenta" class="msg-line"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Nuevo producto</h2>
+          <span class="badge badge-slate">Catálogo</span>
+        </div>
+        <form id="fProd" class="form-grid">
+          <div class="field"><label>Nombre *</label><input name="nombre" placeholder="Ej. Alimento perro 15kg" required /></div>
+          <div class="field"><label>Presentación</label><input name="presentacion" placeholder="Ej. Bolsa 15 kg / Unidad" /></div>
+          <div class="field"><label>Categoría (opcional)</label><input name="categoria" list="cvCats" placeholder="Opcional" /><datalist id="cvCats"><option value="Alimentos Balanceados"></option><option value="Antiparasitarios"></option><option value="Farmacia y Vacunas"></option><option value="Higiene y Estética"></option><option value="Accesorios y Paseos"></option></datalist></div>
+          <div class="field"><label>Marca / Lab. (opcional)</label><input name="marca" placeholder="Opcional" /></div>
+          <div class="field"><label>Compra ($)</label><input type="number" step="0.01" min="0" name="precio_compra" value="0" /></div>
+          <div class="field"><label>Ganancia (%)</label><input type="number" step="0.1" id="cvPorcGan" value="0" placeholder="Ej. 35" /></div>
+          <div class="field"><label>Redondeo</label><select id="cvModoRed"><option value="none">Sin redondeo</option><option value="10">A $10</option><option value="50">A $50</option><option value="100" selected>A $100</option></select></div>
+          <div class="field"><label>Venta ($)</label><input type="number" step="0.01" min="0" name="precio_venta" value="0" /></div>
+          <div class="field"><label>Stock inicial</label><input type="number" min="0" name="cantidad" value="0" /></div>
+          <div class="field"><label>Stock mínimo</label><input type="number" min="0" name="stock_minimo" value="0" /></div>
+          <div class="field" style="align-self:end"><button type="submit" class="btn">Guardar producto</button></div>
+        </form>
+        <div id="msgProd" class="msg-line"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Stock actual</h2>
+          <span class="badge badge-teal" id="cntProd">0 productos</span>
+        </div>
+
+        <div id="cvAlertaStockMin" style="margin-bottom:10px"></div>
+
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <input id="cvBuscarStock" type="search" class="search-inp" style="flex:1;min-width:220px" placeholder="Buscar producto, presentación, categoría o marca..." />
+          <button type="button" id="cvLimpiarBuscarStock" class="btn btn-sec btn-sm">Limpiar</button>
+          <button type="button" id="cvBtnImportarExcel" class="btn btn-sm">Importar Excel / CSV</button>
+          <button type="button" id="cvBtnPlantillaStock" class="btn btn-sec btn-sm">Descargar plantilla CSV</button>
+          <input type="file" id="cvInputExcelFile" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
+        </div>
+
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>PRODUCTO</th><th>COMPRA</th><th>VENTA</th><th>STOCK</th><th>MÍN.</th><th>ACCIONES</th></tr></thead>
+            <tbody id="tbStock"><tr><td colspan="6">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CUENTAS CORRIENTES -->
+    <section id="secCta" class="sec">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Cuentas corrientes</h2>
+          <span class="badge badge-teal">Listado por cliente</span>
+        </div>
+        <div class="sub-strip" id="ctaResumen">Cargá ventas o atenciones en cuenta corriente para ver saldos pendientes.</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>CLIENTE</th><th>SALDO QUE DEBE</th><th>ACCIÓN</th></tr>
+            </thead>
+            <tbody id="tbCtaLista">
+              <tr><td colspan="3">Cargando cuentas corrientes...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="boxFichaCta" style="display:none">
+        <div class="panel-head">
+          <h2 id="titFichaCta">Ficha de cuenta corriente</h2>
+          <button type="button" class="btn btn-sec btn-sm" id="btnCerrarFichaCta">Cerrar ficha</button>
+        </div>
+        <div class="sub-strip" id="metaFichaCta"></div>
+
+        <form id="fEntregaFicha" class="form-grid" style="margin-bottom:14px">
+          <div class="field"><label>Fecha *</label><input type="date" name="fecha" id="entFecha" required /></div>
+          <div class="field"><label>Monto entrega ($) *</label><input type="number" step="0.01" min="0.01" name="monto" id="entMonto" placeholder="0.00" required /></div>
+          <div class="field"><label>Medio de pago *</label><select name="medio_pago" id="entMedio"><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option></select></div>
+          <div class="field"><label>Detalle / Concepto</label><input type="text" name="detalle" id="entDetalle" value="Entrega a cuenta" /></div>
+          <div class="field" style="align-self:end"><button type="submit" class="btn">Registrar entrega</button></div>
+        </form>
+        <div id="msgFichaCta" class="msg-line"></div>
+
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>FECHA</th><th>TIPO / MEDIO</th><th>MERCADERÍA / ATENCIÓN</th><th>MONTO</th></tr>
+            </thead>
+            <tbody id="tbFichaMovs">
+              <tr><td colspan="4">Seleccioná un cliente para ver su ficha.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CIERRE DE CAJA -->
+    <section id="secCaja" class="sec">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Cierre diario de caja</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="date" id="fCaja" />
+            <button type="button" class="btn" id="btnConsCaja">Consultar</button>
+          </div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><span>Efectivo neto</span><strong id="cEfec">$0</strong></div>
+          <div class="kpi"><span>Transferencia / Banco neto</span><strong id="cBanco">$0</strong></div>
+          <div class="kpi"><span>Cuenta corriente</span><strong id="cCta">$0</strong></div>
+          <div class="kpi"><span>Total vendido del día</span><strong id="cTotal">$0</strong></div>
+        </div>
+        <div class="sub-strip" id="cEgrInfo">Egresos del día: $0</div>
+
+        <div style="margin-bottom:14px">
+          <div style="font-size:0.84rem;font-weight:700;color:#334155;margin-bottom:6px">Movimientos de egresos incluidos en el día</div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>CONCEPTO / DESTINATARIO</th><th>COMPROBANTE</th><th>MEDIO</th><th>IMPORTE</th></tr></thead>
+              <tbody id="tbCajaEgresosDia"><tr><td colspan="4">Sin egresos en la fecha seleccionada.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="form-grid" style="align-items:end">
+          <div class="field" style="grid-column:span 2"><label>Observaciones del cierre</label><input id="cObs" placeholder="Opcional" /></div>
+          <div class="field" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn" id="btnCerrarCaja">Guardar cierre</button>
+            <button type="button" class="btn btn-sec" id="btnImprimirCaja">Imprimir cierre</button>
+          </div>
+        </div>
+        <div id="msgCaja" class="msg-line"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Últimos cierres guardados</h2></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>FECHA</th><th>EFECTIVO NETO</th><th>TRANSFERENCIA NETA</th><th>CTA. CTE.</th><th>TOTAL VENDIDO</th><th>OBSERVACIONES</th><th>ACCIÓN</th></tr></thead>
+            <tbody id="tbCajaHist"><tr><td colspan="7">Sin cierres guardados.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. CALENDARIO Y TURNOS -->
+    <section id="secTurnos" class="sec">
+      <div class="panel">
+        <div class="panel-head"><h2>Nuevo turno</h2></div>
+        <form id="fTurno" class="form-grid">
+          <div class="field"><label>Fecha *</label><input type="date" name="fecha" id="tFecha" required /></div>
+          <div class="field"><label>Hora *</label><input type="time" name="hora" required /></div>
+          <div class="field"><label>Mascota *</label><input name="mascota_nombre" placeholder="Nombre mascota" required /></div>
+          <div class="field"><label>Dueño *</label><input name="dueno_nombre" placeholder="Nombre dueño" required /></div>
+          <div class="field"><label>Teléfono *</label><input name="telefono" placeholder="Teléfono" required /></div>
+          <div class="field"><label>Motivo</label><input name="motivo" placeholder="Consulta, vacuna..." /></div>
+          <div class="field" style="align-self:end"><button type="submit" class="btn">Agendar turno</button></div>
+        </form>
+        <div id="msgTurno" class="msg-line"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Turnos agendados</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="month" id="mTurnos" />
+            <button type="button" class="btn btn-sm" id="btnFiltTurno">Filtrar</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Dueño</th><th>Teléfono</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr>
+            </thead>
+            <tbody id="tbTurnos"><tr><td colspan="8">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. EGRESOS -->
+    <section id="secEgresos" class="sec">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Registrar egreso</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="date" id="egrFecha" />
+            <button type="button" class="btn btn-sec btn-sm" id="btnEgrRefrescar">Actualizar lista</button>
+          </div>
+        </div>
+        <form id="fEgresoModulo" class="form-grid">
+          <div class="field" style="grid-column:span 2"><label>Concepto / Destinatario *</label><input type="text" id="egrConcepto" placeholder="Ej: Droguería, servicio de luz, alquiler..." required /></div>
+          <div class="field"><label>Comprobante</label><select id="egrComp"><option value="Factura">Factura</option><option value="Remito">Remito</option><option value="Recibo">Recibo</option><option value="Ticket">Ticket</option></select></div>
+          <div class="field"><label>N° comprobante</label><input type="text" id="egrNroComp" placeholder="Ej: 0001-00001234" /></div>
+          <div class="field"><label>Monto *</label><input type="number" step="0.01" min="0.01" id="egrMonto" placeholder="0.00" required /></div>
+          <div class="field"><label>Medio de pago</label><select id="egrMedio"><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option></select></div>
+          <div class="field" style="align-self:end"><button type="submit" class="btn btn-del">Guardar egreso</button></div>
+        </form>
+        <div id="msgEgresoModulo" class="msg-line"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Egresos del día</h2>
+          <select id="egrFiltroMedio" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff">
+            <option value="TODOS">Todos los medios</option>
+            <option value="EFECTIVO">Efectivo</option>
+            <option value="TRANSFERENCIA">Transferencia</option>
+          </select>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><span>Egresos Efectivo</span><strong id="egrTotEf">$0</strong></div>
+          <div class="kpi"><span>Egresos Transferencia</span><strong id="egrTotTr">$0</strong></div>
+          <div class="kpi"><span>Total Egresos</span><strong id="egrTotGral">$0</strong></div>
+        </div>
+
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>FECHA</th><th>CONCEPTO / DESTINATARIO</th><th>COMPROBANTE</th><th>MEDIO</th><th>MONTO</th><th>ACCIÓN</th></tr>
+            </thead>
+            <tbody id="tbEgresosModulo">
+              <tr><td colspan="6">Cargando egresos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. MÉTRICAS DE LA VETERINARIA -->
+    <section id="secMetricas" class="sec">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Métricas y Estadísticas Comerciales</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="metPeriodo" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-weight:600">
+              <option value="7">Últimos 7 días</option>
+              <option value="30" selected>Últimos 30 días</option>
+              <option value="90">Últimos 90 días</option>
+              <option value="365">Último año</option>
+              <option value="0">Todo el historial</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="btnRefrescarMetricas">Actualizar</button>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><span>Total facturado (Ventas + Clínica)</span><strong id="metTotFact">$0</strong></div>
+          <div class="kpi"><span>Ganancia est. en productos</span><strong id="metGanProd">$0</strong></div>
+          <div class="kpi"><span>Unidades vendidas</span><strong id="metUnidVend">0</strong></div>
+          <div class="kpi"><span>Mejor día de ventas</span><strong id="metMejorDia" style="font-size:1.05rem">-</strong></div>
+        </div>
+
+        <div class="sub-strip" id="metSubResumen">Cargando métricas del período...</div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">
+          <div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px">
+            <h3 style="margin:0 0 10px;font-size:1rem;color:#0f766e">Productos más vendidos</h3>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>PRODUCTO</th><th>VENDIDOS</th><th>RECAUDADO</th><th>STOCK</th></tr></thead>
+                <tbody id="tbMetMasVendidos"><tr><td colspan="4">Sin ventas en el período.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px">
+            <h3 style="margin:0 0 10px;font-size:1rem;color:#b45309">Productos con menos movimientos</h3>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>PRODUCTO</th><th>VENDIDOS</th><th>STOCK PARADO</th><th>COSTO PARADO</th></tr></thead>
+                <tbody id="tbMetMenosMov"><tr><td colspan="4">Sin productos en catálogo.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">
+        <div class="panel">
+          <div class="panel-head"><h2>Ventas según día de la semana</h2></div>
+          <div id="boxMetDiaSemana"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Fechas con mayores ventas</h2></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>FECHA</th><th>PRODUCTOS</th><th>CLÍNICA</th><th>EGRESOS</th><th>TOTAL</th></tr></thead>
+              <tbody id="tbMetRankingDias"><tr><td colspan="5">Sin registros.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. CONFIGURACIÓN FISCAL (ARCA/AFIP) -->
+    <section id="secConfig" class="sec">
+      <form id="fConfigIntegral">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Facturación Electrónica Digital (ARCA / AFIP)</h2>
+            <span class="badge badge-teal" id="badgeEstadoAfip">Pendiente CUIT Emisor</span>
+          </div>
+          <div class="sub-strip">
+            Configurá los datos fiscales del titular de la veterinaria. El sistema determina automáticamente Factura A, B o C según condición de IVA, valida CUIT, genera numeración correlativa y Código QR oficial ARCA (RG 4892/2020).
+          </div>
+
+          <div id="bannerArcaBloqueada" style="display:none;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;border-radius:10px;padding:12px 14px;margin-bottom:14px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div style="font-size:0.9rem;line-height:1.4">
+              <strong>🔒 Configuración Fiscal Bloqueada por Seguridad</strong><br>
+              <span>Los datos de Facturación Electrónica ya fueron guardados y bloqueados para evitar modificaciones accidentales. Si necesitás realizar cambios, solicitá permiso al Administrador.</span>
+            </div>
+            <a href="https://wa.me/5493775493128?text=Hola%20Facundo%2C%20necesito%20solicitar%20el%20desbloqueo%20de%20la%20configuraci%C3%B3n%20ARCA%20de%20mi%20veterinaria%20en%20CuidaVet." target="_blank" rel="noopener" class="btn btn-sm" style="background:#1d4ed8;text-decoration:none">Solicitar desbloqueo al Administrador</a>
+          </div>
+
+          <div class="form-grid" style="margin-bottom:12px">
+            <div class="field"><label>Razón Social / Titular *</label><input id="cfgRazonSocial" placeholder="Ej: Veterinaria San Roque SRL" /></div>
+            <div class="field"><label>CUIT Emisor (11 dígitos sin guiones) *</label><input id="cfgCuit" maxlength="13" placeholder="Ej: 20372384709" /></div>
+            <div class="field">
+              <label>Condición frente al IVA *</label>
+              <select id="cfgCondIva">
+                <option value="MONOTRIBUTO">Responsable Monotributo (Emite Factura C)</option>
+                <option value="RESPONSABLE_INSCRIPTO">IVA Responsable Inscripto (Emite Factura A / B)</option>
+                <option value="EXENTO">IVA Sujeto Exento (Emite Factura C)</option>
+              </select>
+            </div>
+            <div class="field"><label>Punto de Venta ARCA *</label><input type="number" min="1" max="99999" id="cfgPtoVta" value="1" /></div>
+            <div class="field"><label>Ingresos Brutos (IIBB)</label><input id="cfgIibb" placeholder="N° IIBB o Exento" /></div>
+            <div class="field"><label>Inicio de Actividades</label><input type="date" id="cfgInicioAct" /></div>
+            <div class="field" style="grid-column:span 2"><label>Domicilio Comercial / Fiscal</label><input id="cfgDomicilio" placeholder="Calle, número y localidad" /></div>
+          </div>
+
+          <div class="form-grid" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px">
+            <div class="field">
+              <label>Entorno ARCA / AFIP</label>
+              <select id="cfgAfipEntorno">
+                <option value="HOMOLOGACION">HOMOLOGACIÓN (Testing / Pruebas)</option>
+                <option value="PRODUCCION">PRODUCCIÓN (Emisión Fiscal Real)</option>
+              </select>
+            </div>
+            <div class="field"><label>URL Conector REST ARCA (Producción)</label><input id="cfgAfipApiUrl" placeholder="https://api.proveedor-afip.com/facturar" /></div>
+            <div class="field"><label>API Key Conector <small id="lblTieneAfipKey" style="color:#0f766e"></small></label><input type="password" id="cfgAfipApiKey" placeholder="Dejar vacío para mantener actual" /></div>
+            <div class="field"><label>Token / Bearer Conector <small id="lblTieneAfipToken" style="color:#0f766e"></small></label><input type="password" id="cfgAfipApiToken" placeholder="Dejar vacío para mantener actual" /></div>
+            <div class="field"><label>CAEA de Resguardo / Contingencia (14 díg.)</label><input id="cfgCaea" maxlength="14" placeholder="Opcional ante caída de ARCA" /></div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid #e2e8f0">
+            <button type="submit" class="btn" id="btnGuardarConfigIntegral">Guardar y bloquear configuración ARCA</button>
+          </div>
+          <div id="msgConfigIntegral" class="msg-line"></div>
+        </div>
+      </form>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Últimos comprobantes emitidos</h2></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>FECHA</th><th>TIPO / NRO</th><th>CLIENTE</th><th>CAE / MODO</th><th>TOTAL</th></tr></thead>
+            <tbody id="tbConfigComprobantes"><tr><td colspan="5">Sin comprobantes emitidos.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL DETALLE MOVIMIENTO -->
+  <div class="modal-backdrop" id="modalMov" aria-hidden="true">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mMovTitulo">
+      <div class="modal-head">
+        <h3 id="mMovTitulo">Detalle del movimiento</h3>
+        <button type="button" class="btn btn-sec btn-sm" id="btnCerrarMov">Cerrar</button>
+      </div>
+      <div class="modal-grid">
+        <div class="modal-lbl">Fecha</div><div class="modal-val" id="mMovFecha">-</div>
+        <div class="modal-lbl">Cliente</div><div class="modal-val" id="mMovCli">-</div>
+        <div class="modal-lbl">Medio</div><div class="modal-val" id="mMovMedio">-</div>
+        <div class="modal-lbl">Detalle</div><div class="modal-val" id="mMovDet">-</div>
+        <div class="modal-lbl">Total</div><div class="modal-val" id="mMovTot">$0</div>
+      </div>
+      <div style="text-align:right"><button type="button" class="btn btn-sm" id="btnOkMov">Aceptar</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL COMPOSICION DEL SALDO -->
+  <div class="modal-backdrop" id="modalMedio" aria-hidden="true">
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="mMedioTitulo">
+      <div class="modal-head">
+        <h3 id="mMedioTitulo">Composición del saldo</h3>
+        <button type="button" class="btn btn-sec btn-sm" id="btnCerrarMedio">Cerrar</button>
+      </div>
+      <div class="sub-strip" id="mMedioResumen">Sin movimientos.</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>CLIENTE</th><th>QUÉ SE COBRÓ / PAGÓ</th><th>TIPO</th><th>IMPORTE</th></tr></thead>
+          <tbody id="tbMedio"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SOPORTE -->
+  <div class="modal-backdrop" id="modalSoporte" aria-hidden="true">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mSoporteTitulo" style="padding:0;overflow:hidden">
+      <div style="background:#101927;padding:16px 20px;display:flex;justify-content:center;align-items:center">
+        <img src="/logo-full.png" alt="CuidaVet — By Jensen" style="height:115px;width:auto;object-fit:contain" />
+      </div>
+      <div style="padding:18px 20px 20px">
+        <div class="modal-head">
+          <h3 id="mSoporteTitulo">Soporte Técnico — CuidaVet</h3>
+          <button type="button" class="btn btn-sec btn-sm" id="btnCerrarSoporte">Cerrar</button>
+        </div>
+        <div class="modal-grid">
+          <div class="modal-lbl">Contacto</div>
+          <div class="modal-val">Facundo Jensen</div>
+          <div class="modal-lbl">Teléfono</div>
+          <div class="modal-val"><a href="tel:3775493128" style="color:#0f766e;text-decoration:none">3775493128</a></div>
+          <div class="modal-lbl">Email</div>
+          <div class="modal-val"><a href="mailto:Facundo.jensen92@gmail.com" style="color:#0f766e;text-decoration:none">Facundo.jensen92@gmail.com</a></div>
+          <div class="modal-lbl">Horarios</div>
+          <div class="modal-val">Lunes a Viernes de 09:00 a 20:00 hs<br>Sábados de 09:00 a 12:00 hs</div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          <a href="https://wa.me/5493775493128" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none">WhatsApp</a>
+          <button type="button" class="btn btn-sec btn-sm" id="btnOkSoporte">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

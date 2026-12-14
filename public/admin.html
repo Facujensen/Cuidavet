@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CuidaVet — Panel Administrador</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: #101927;
+      color: #fff;
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header-brand { display: flex; align-items: center; gap: 12px; }
+    .header-brand img { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(255,255,255,0.14); }
+    header h1 { margin: 0; font-size: 18px; }
+    .btn-logout {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.25);
+      padding: 7px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    main { max-width: 1200px; margin: 24px auto; padding: 0 18px; display: grid; gap: 22px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    h2 { margin: 0 0 14px; font-size: 17px; }
+    .grid-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 14px;
+    }
+    .check-row { display: flex; align-items: center; gap: 8px; padding-top: 22px; font-size: 13px; }
+    .check-row input { width: auto; }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: var(--text);
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
+    th { background: #f8fafc; font-weight: 700; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .badge-ok { background: #dcfce7; color: var(--ok); }
+    .badge-warn { background: #fef3c7; color: var(--warn); }
+    .badge-off { background: #fee2e2; color: var(--danger); }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-sm { padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 12px; font-weight: 600; }
+    .btn-sm:hover { background: #f8fafc; }
+    .btn-danger-sm { padding: 5px 9px; border-radius: 6px; border: none; background: #b91c1c; color: #fff; cursor: pointer; font-size: 12px; font-weight: 600; }
+    .btn-danger-sm:hover { background: #991b1b; }
+    .btn-dark-danger-sm { padding: 5px 9px; border-radius: 6px; border: none; background: #450a0a; color: #fff; cursor: pointer; font-size: 12px; font-weight: 600; }
+    .btn-dark-danger-sm:hover { background: #7f1d1d; }
+    .btn-metrics-sm { padding: 5px 10px; border-radius: 6px; border: 1px solid #0f766e; background: #f0fdfa; color: #0f766e; cursor: pointer; font-size: 12px; font-weight: 700; }
+    .btn-metrics-sm:hover { background: #ccfbf1; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .metric-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
+    .metric-card span { display: block; font-size: 11.5px; color: #64748b; font-weight: 600; margin-bottom: 4px; }
+    .metric-card strong { font-size: 18px; color: #0f172a; }
+    .metric-card small { display: block; margin-top: 3px; font-size: 11px; color: #475569; }
+    .mod-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
+    .mod-chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .mod-on { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+    .mod-off { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    .msg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--primary); }
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 760px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.2);
+    }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-brand">
+      <img src="/logo-icon.png" alt="CuidaVet" />
+      <h1>CuidaVet — Control de Licencias y Veterinarias</h1>
+    </div>
+    <button class="btn-logout" onclick="cerrarSesion()">Cerrar sesión</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Registrar nueva veterinaria</h2>
+      <form id="formAlta">
+        <div class="grid-form">
+          <div>
+            <label>Nombre de la veterinaria *</label>
+            <input name="nombre_veterinaria" required placeholder="Ej: San Roque" />
+          </div>
+          <div>
+            <label>Nombre responsable *</label>
+            <input name="nombre" required />
+          </div>
+          <div>
+            <label>Apellido responsable *</label>
+            <input name="apellido" required />
+          </div>
+          <div>
+            <label>DNI *</label>
+            <input name="dni" required />
+          </div>
+          <div>
+            <label>Dirección *</label>
+            <input name="direccion" required />
+          </div>
+          <div>
+            <label>Teléfono *</label>
+            <input name="telefono" required />
+          </div>
+          <div>
+            <label>Email de la clínica</label>
+            <input type="email" name="email" placeholder="clinica@ejemplo.com" />
+          </div>
+          <div>
+            <label>Usuario de acceso *</label>
+            <input name="usuario" required />
+          </div>
+          <div>
+            <label>Contraseña inicial *</label>
+            <input type="password" name="password" required />
+          </div>
+          <div>
+            <label>Tipo de licencia</label>
+            <select name="tipo_licencia">
+              <option value="MENSUAL">MENSUAL</option>
+              <option value="COMPLETA">COMPLETA</option>
+            </select>
+          </div>
+          <div>
+            <label>Fecha vencimiento</label>
+            <input type="date" name="fecha_vencimiento" />
+          </div>
+          <div>
+            <label>Notas de cobro</label>
+            <input name="notas_cobro" placeholder="Ej: Transferencia mes 12" />
+          </div>
+          <div class="check-row">
+            <input type="checkbox" name="pago_validado" id="chkPago" />
+            <label for="chkPago" style="margin:0;">Pago validado</label>
+          </div>
+          <div class="check-row">
+            <input type="checkbox" name="activo" id="chkActivo" checked />
+            <label for="chkActivo" style="margin:0;">Cuenta habilitada</label>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Guardar veterinaria</button>
+        <div class="msg" id="msgAlta"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Veterinarias registradas</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Veterinaria</th>
+              <th>Responsable / Contacto</th>
+              <th>Usuario</th>
+              <th>Licencia</th>
+              <th>Vencimiento</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tablaVets"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;">Bot Global de WhatsApp — Recordatorios Automáticos de Turnos</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:#64748b;">
+            Este bot centralizado atiende a <strong>todas las veterinarias activas</strong> incluidas en el abono mensual. El sistema revisa turnos pendientes cada 10 minutos y envía el aviso automáticamente con el nombre de cada clínica.
+          </p>
+        </div>
+        <span class="badge badge-off" id="badgeBotGlobal">Inactivo / Manual</span>
+      </div>
+
+      <form id="formBotGlobal">
+        <div class="grid-form">
+          <div>
+            <label>Estado del Bot Global</label>
+            <select id="admWaActivo">
+              <option value="0">Desactivado (envío asistido por WhatsApp Web)</option>
+              <option value="1">Activo (envío automático para todas las clínicas)</option>
+            </select>
+          </div>
+          <div>
+            <label>Proveedor de WhatsApp</label>
+            <select id="admWaProveedor">
+              <option value="META_CLOUD">Meta WhatsApp Cloud API (Oficial)</option>
+              <option value="WEBHOOK_BOT">Bot Externo / Webhook (Evolution, BuilderBot, Baileys, n8n)</option>
+            </select>
+          </div>
+          <div>
+            <label>Anticipación del recordatorio (horas antes)</label>
+            <input type="number" id="admWaHoras" min="1" max="168" value="24" />
+          </div>
+          <div>
+            <label>Phone Number ID (Meta Cloud)</label>
+            <input id="admWaPhoneId" placeholder="Ej: 109283746512345" />
+          </div>
+          <div>
+            <label>Access Token permanente (Meta Cloud)</label>
+            <input type="password" id="admWaToken" placeholder="Dejar vacío para mantener actual" />
+          </div>
+          <div>
+            <label>URL del Webhook / Bot externo</label>
+            <input id="admWaWebhook" placeholder="https://tu-bot.up.railway.app/send" />
+          </div>
+          <div>
+            <label>API Key / Token del Webhook (opcional)</label>
+            <input type="password" id="admWaApiKey" placeholder="Dejar vacío para mantener actual" />
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <label>Plantilla de mensaje automático <span style="font-weight:400;color:#64748b;">(Variables: {dueno}, {mascota}, {fecha}, {hora}, {motivo}, {veterinaria})</span></label>
+          <textarea id="admWaPlantilla" rows="2" style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;font-family:inherit;"></textarea>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;">
+          <button type="submit" class="btn-primary">Guardar Bot Global</button>
+          <input id="admWaTelTest" placeholder="Ej: 3775493128" style="width:180px;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;" />
+          <button type="button" id="btnProbarBotGlobal" class="btn-sm" style="padding:10px 14px;background:#0284c7;color:#fff;border-color:#0284c7;">Probar envío</button>
+          <span class="msg" id="msgBotGlobal" style="margin:0;"></span>
+        </div>
+      </form>
+
+      <div style="margin-top:18px;">
+        <h3 style="margin:0 0 8px;font-size:14px;color:#334155;">Últimos recordatorios procesados (todas las clínicas)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Veterinaria</th>
+                <th>Teléfono</th>
+                <th>Estado</th>
+                <th>Mensaje</th>
+              </tr>
+            </thead>
+            <tbody id="tbBotGlobalLogs">
+              <tr><td colspan="5" style="color:#64748b;">Sin envíos registrados aún.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalEditar">
+    <div class="modal-box">
+      <h2 id="tituloModalEditar">Editar veterinaria</h2>
+      <form id="formEditar">
+        <input type="hidden" name="id" id="editId" />
+        <div class="grid-form">
+          <div>
+            <label>Nombre de la veterinaria *</label>
+            <input name="nombre_veterinaria" id="editNombreVet" required />
+          </div>
+          <div>
+            <label>Nombre responsable *</label>
+            <input name="nombre" id="editNombre" required />
+          </div>
+          <div>
+            <label>Apellido responsable *</label>
+            <input name="apellido" id="editApellido" required />
+          </div>
+          <div>
+            <label>DNI *</label>
+            <input name="dni" id="editDni" required />
+          </div>
+          <div>
+            <label>Dirección *</label>
+            <input name="direccion" id="editDireccion" required />
+          </div>
+          <div>
+            <label>Teléfono *</label>
+            <input name="telefono" id="editTelefono" required />
+          </div>
+          <div>
+            <label>Email de la clínica</label>
+            <input type="email" name="email" id="editEmail" placeholder="clinica@ejemplo.com" />
+          </div>
+          <div>
+            <label>Usuario de acceso *</label>
+            <input name="usuario" id="editUsuario" required />
+          </div>
+          <div>
+            <label>Nueva contraseña (opcional)</label>
+            <input type="password" name="nueva_password" id="editPassword" placeholder="Dejar vacío para no cambiar" />
+          </div>
+          <div>
+            <label>Tipo de licencia</label>
+            <select name="tipo_licencia" id="editLicencia">
+              <option value="MENSUAL">MENSUAL</option>
+              <option value="COMPLETA">COMPLETA</option>
+            </select>
+          </div>
+          <div>
+            <label>Fecha vencimiento</label>
+            <input type="date" name="fecha_vencimiento" id="editVencimiento" />
+          </div>
+          <div>
+            <label>Notas de cobro</label>
+            <input name="notas_cobro" id="editNotas" />
+          </div>
+          <div class="check-row">
+            <input type="checkbox" name="pago_validado" id="editPago" />
+            <label for="editPago" style="margin:0;">Pago validado</label>
+          </div>
+          <div class="check-row">
+            <input type="checkbox" name="activo" id="editActivo" />
+            <label for="editActivo" style="margin:0;">Cuenta habilitada</label>
+          </div>
+        </div>
+        <div class="msg" id="msgEditar"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="cerrarModalEditar()">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalMetricas">
+    <div class="modal-box" style="max-width:860px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:14px">
+        <div>
+          <h2 id="tituloModalMetricas" style="margin:0">Métricas de la veterinaria</h2>
+          <div id="subModalMetricas" style="font-size:12.5px;color:#64748b;margin-top:3px"></div>
+        </div>
+        <button type="button" class="btn-secondary" style="margin-top:0;padding:7px 14px" onclick="cerrarModalMetricas()">Cerrar</button>
+      </div>
+      <div id="contenidoMetricas">Cargando métricas...</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const t = sessionStorage.getItem('cuidavet_jwt');
+      if (!t) {
+        location.replace('/');
+        return;
+      }
+      const _f = window.fetch.bind(window);
+      window.fetch = (u, o = {}) => {
+        const headers = Object.assign({}, o.headers || {}, {
+          Authorization: 'Bearer ' + (sessionStorage.getItem('cuidavet_jwt') || '')
+        });
+        return _f(u, Object.assign({}, o, { headers })).then((r) => {
+          if (r.status === 401 || r.status === 403) {
+            sessionStorage.removeItem('cuidavet_jwt');
+            location.replace('/');
+          }
+          return r;
+        });
+      };
+    })();
+
+    const esc = (v) =>
+      String(v ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[c]));
+
+    const fmtPesos = (n) => '$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+
+    function sumarUnMesDesdeHoyISO() {
+      const d = new Date();
+      d.setMonth(d.getMonth() + 1);
+      const off = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - off).toISOString().slice(0, 10);
+    }
+
+    let veterinariasCache = [];
+
+    function cerrarSesion() {
+      sessionStorage.removeItem('cuidavet_jwt');
+      window.location.href = '/';
+    }
+
+    async function cargarVeterinarias() {
+      const res = await fetch('/api/admin/veterinarias');
+      if (!res.ok) return;
+      const lista = await res.json();
+      veterinariasCache = Array.isArray(lista) ? lista : [];
+      const tbody = document.getElementById('tablaVets');
+      tbody.innerHTML = '';
+
+      for (const v of veterinariasCache) {
+        const esMensual = v.tipo_licencia !== 'COMPLETA';
+        const diasVenc = typeof v.dias_vencimiento === 'number' ? v.dias_vencimiento : null;
+        let estadoBadge = '<span class="badge badge-ok">ACTIVA</span>';
+
+        if (!v.activo) {
+          estadoBadge = '<span class="badge badge-off">BLOQUEADA</span>';
+        } else if (esMensual && diasVenc !== null && diasVenc < 0) {
+          estadoBadge = '<span class="badge badge-off">VENCIDA — PAGO PEND.</span>';
+        } else if (!v.pago_validado) {
+          estadoBadge = '<span class="badge badge-warn">PAGO PENDIENTE</span>';
+        } else if (esMensual && diasVenc !== null && diasVenc <= 10) {
+          estadoBadge = `<span class="badge badge-warn">ACTIVA (Vence en ${diasVenc}d)</span>`;
+        }
+
+        const contactoExtra = [v.telefono, v.email].filter(Boolean).join(' · ');
+        const ultAccTxt = v.ultimo_acceso ? `Últ. uso: ${v.ultimo_acceso}` : 'Sin ingresos aún';
+        const arcaBadge = v.arca_bloqueado
+          ? '<span class="badge" style="background:#dbeafe;color:#1e40af;margin-left:4px;">ARCA Bloqueada</span>'
+          : (v.arca_cuit
+              ? '<span class="badge badge-warn" style="margin-left:4px;">ARCA Editable</span>'
+              : '');
+        const btnArcaHtml = v.arca_bloqueado
+          ? `<button type="button" class="btn-sm" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;" data-arca-lock="${esc(v.id)}" data-lock="0">Desbloquear ARCA</button>`
+          : (v.arca_cuit
+              ? `<button type="button" class="btn-sm" data-arca-lock="${esc(v.id)}" data-lock="1">Bloquear ARCA</button>`
+              : '');
+        const btnEliminarHtml = !v.activo
+          ? `<button type="button" class="btn-dark-danger-sm" data-eliminar="${esc(v.id)}">Eliminar</button>`
+          : '';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>#${esc(v.id)}</strong></td>
+          <td><strong>${esc(v.nombre_veterinaria)}</strong>${arcaBadge}<br><span style="color:#64748b;font-size:12px;">${esc(v.direccion)}</span></td>
+          <td>${esc(v.nombre)} ${esc(v.apellido)} (${esc(v.dni)})<br><span style="color:#64748b;font-size:12px;">${esc(contactoExtra)}</span></td>
+          <td><code>${esc(v.usuario)}</code><br><span style="color:#64748b;font-size:11px;">${esc(ultAccTxt)}</span></td>
+          <td>${esc(v.tipo_licencia)}</td>
+          <td>${esc(v.fecha_vencimiento || '-')}</td>
+          <td>${estadoBadge}</td>
+          <td>
+            <div class="actions">
+              <button type="button" class="btn-metrics-sm" data-metricas="${esc(v.id)}">Métricas</button>
+              <button type="button" class="btn-sm" data-edit="${esc(v.id)}">Editar</button>
+              ${btnArcaHtml}
+              <button type="button" class="btn-sm" data-pago="${esc(v.id)}" data-val="${v.pago_validado ? 0 : 1}">
+                ${v.pago_validado ? 'Marcar impago' : 'Validar pago'}
+              </button>
+              <button type="button" class="btn-sm" data-activo="${esc(v.id)}" data-val="${v.activo ? 0 : 1}">
+                ${v.activo ? 'Bloquear' : 'Habilitar'}
+              </button>
+              <button type="button" class="btn-danger-sm" data-vaciar="${esc(v.id)}">Vaciar datos</button>
+              ${btnEliminarHtml}
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function abrirModalMetricas(id) {
+      const modal = document.getElementById('modalMetricas');
+      const box = document.getElementById('contenidoMetricas');
+      const vet = veterinariasCache.find((item) => Number(item.id) === id);
+      document.getElementById('tituloModalMetricas').textContent = `Métricas de uso — ${vet ? vet.nombre_veterinaria : '#' + id}`;
+      document.getElementById('subModalMetricas').textContent = vet
+        ? `Usuario: ${vet.usuario} · Licencia: ${vet.tipo_licencia}${vet.fecha_vencimiento ? ' · Vence: ' + vet.fecha_vencimiento : ''}`
+        : '';
+      box.innerHTML = '<p style="color:#64748b">Consultando actividad y estadísticas...</p>';
+      modal.classList.add('open');
+
+      const r = await fetch(`/api/admin/veterinarias/${id}/metricas`);
+      const m = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        box.innerHTML = `<p style="color:#b91c1c;font-weight:700">${esc(m.error || 'No se pudieron cargar las métricas.')}</p>`;
+        return;
+      }
+
+      const act = m.actividad || {};
+      const pac = m.pacientes || {};
+      const sv = m.stock_ventas || {};
+      const tur = m.turnos || {};
+      const adm = m.administracion || {};
+
+      const chip = (label, usa) =>
+        `<span class="mod-chip ${usa ? 'mod-on' : 'mod-off'}">${usa ? '✓ ' : '○ '}${esc(label)}</span>`;
+
+      box.innerHTML = `
+        <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div>
+            <div style="font-size:12px;color:#0f766e;font-weight:700;text-transform:uppercase">Diagnóstico de actividad</div>
+            <div style="font-size:16px;font-weight:800;color:#0f172a">${esc(act.nivel_uso || '-')}</div>
+          </div>
+          <div style="font-size:12.5px;color:#334155;text-align:right">
+            <div><strong>Última apertura:</strong> ${esc(act.ultimo_acceso || 'Nunca ingresó')}</div>
+            <div><strong>Última operación cargada:</strong> ${esc(act.ultima_operacion_fecha || 'Sin movimientos')}</div>
+          </div>
+        </div>
+
+        <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;text-transform:uppercase">Módulos que están utilizando</div>
+        <div class="mod-chips">
+          ${chip('Pacientes', pac.cargados > 0)}
+          ${chip('Historia Clínica', pac.atenciones_totales > 0)}
+          ${chip('Catálogo / Stock', sv.productos_cargados > 0)}
+          ${chip('Ventas (POS)', sv.ventas_totales > 0)}
+          ${chip('Turnos', tur.totales > 0)}
+          ${chip('Cuentas Corrientes', adm.movimientos_cta_cte > 0)}
+          ${chip('Egresos', adm.egresos_cargados > 0)}
+          ${chip('Cierres de Caja', adm.cierres_caja > 0)}
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span>Días activos (últ. 30 días)</span>
+            <strong>${esc(act.dias_activos_30d)} días</strong>
+            <small>${esc(act.total_ingresos)} inicio(s) de sesión acumulados</small>
+          </div>
+          <div class="metric-card">
+            <span>Pacientes cargados</span>
+            <strong>${esc(pac.cargados)}</strong>
+            <small>${esc(pac.clientes_registrados)} dueño(s) registrado(s)</small>
+          </div>
+          <div class="metric-card">
+            <span>Pacientes atendidos</span>
+            <strong>${esc(pac.atendidos_unicos)}</strong>
+            <small>${esc(pac.atenciones_totales)} historias (${esc(pac.atenciones_30d)} en 30d)</small>
+          </div>
+          <div class="metric-card">
+            <span>Ventas realizadas</span>
+            <strong>${esc(sv.ventas_totales)}</strong>
+            <small>${esc(sv.ventas_30d)} en últimos 30d · ${esc(sv.unidades_vendidas)} u. vendidas</small>
+          </div>
+          <div class="metric-card">
+            <span>Productos en Stock</span>
+            <strong>${esc(sv.productos_cargados)}</strong>
+            <small>${esc(sv.unidades_en_stock)} u. totales · ${esc(sv.productos_bajo_minimo)} bajo mínimo</small>
+          </div>
+          <div class="metric-card">
+            <span>Turnos agendados</span>
+            <strong>${esc(tur.totales)}</strong>
+            <small>Pend: ${esc(tur.pendientes)} · Vino: ${esc(tur.asistieron)} · No vino: ${esc(tur.ausentes)}</small>
+          </div>
+          <div class="metric-card">
+            <span>Facturado en sistema</span>
+            <strong>${fmtPesos((sv.facturado_ventas || 0) + (pac.facturado_atenciones || 0))}</strong>
+            <small>Ventas: ${fmtPesos(sv.facturado_ventas)} · Clínica: ${fmtPesos(pac.facturado_atenciones)}</small>
+          </div>
+          <div class="metric-card">
+            <span>Caja, Egresos y Cta. Cte.</span>
+            <strong>${esc(adm.cierres_caja)} cierres</strong>
+            <small>${esc(adm.egresos_cargados)} egresos · Deuda CC: ${fmtPesos(adm.deuda_pendiente)}</small>
+          </div>
+        </div>
+      `;
+    }
+
+    function cerrarModalMetricas() {
+      document.getElementById('modalMetricas').classList.remove('open');
+    }
+    document.getElementById('modalMetricas').addEventListener('click', (e) => {
+      if (e.target.id === 'modalMetricas') cerrarModalMetricas();
+    });
+
+    document.getElementById('tablaVets').addEventListener('click', async (e) => {
+      const btnMet = e.target.closest('[data-metricas]');
+      if (btnMet) return abrirModalMetricas(Number(btnMet.dataset.metricas));
+
+      const btnEdit = e.target.closest('[data-edit]');
+      if (btnEdit) return abrirModalEditar(Number(btnEdit.dataset.edit));
+
+      const btnPago = e.target.closest('[data-pago]');
+      if (btnPago) {
+        const idNum = Number(btnPago.dataset.pago);
+        const nuevoPago = Number(btnPago.dataset.val);
+        const vet = veterinariasCache.find((item) => Number(item.id) === idNum);
+        const cambios = { pago_validado: nuevoPago };
+
+        // Si es licencia MENSUAL vencida y se está validando el pago, ofrecer renovar +1 mes automáticamente
+        if (
+          vet &&
+          nuevoPago === 1 &&
+          vet.tipo_licencia !== 'COMPLETA' &&
+          typeof vet.dias_vencimiento === 'number' &&
+          vet.dias_vencimiento < 0
+        ) {
+          const proxMes = sumarUnMesDesdeHoyISO();
+          const extender = confirm(
+            `La fecha de vencimiento de ${vet.nombre_veterinaria} (${vet.fecha_vencimiento}) ya venció.\n\n¿Querés validar el pago y extender el vencimiento por 1 mes hasta ${proxMes} para que ya pueda ingresar?`
+          );
+          if (extender) cambios.fecha_vencimiento = proxMes;
+        }
+        return actualizarVet(idNum, cambios);
+      }
+
+      const btnAct = e.target.closest('[data-activo]');
+      if (btnAct) {
+        return actualizarVet(Number(btnAct.dataset.activo), { activo: Number(btnAct.dataset.val) });
+      }
+
+      const btnVaciar = e.target.closest('[data-vaciar]');
+      if (btnVaciar) {
+        const idNum = Number(btnVaciar.dataset.vaciar);
+        const vet = veterinariasCache.find((item) => Number(item.id) === idNum);
+        const etiqueta = vet ? `${vet.nombre_veterinaria} (#${idNum})` : `veterinaria #${idNum}`;
+        const ok = confirm(
+          `¿Seguro que querés vaciar todos los datos cargados de ${etiqueta}? Se borrarán movimientos, ventas, egresos, pacientes, historias, turnos y cuentas corrientes de esa veterinaria.`
+        );
+        if (!ok) return;
+        const r = await fetch(`/api/admin/veterinarias/${idNum}/vaciar`, { method: 'POST' });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          alert(`Listo: se vaciaron los datos de ${etiqueta} (${d.borradas ?? 0} registros eliminados).`);
+          cargarVeterinarias();
+        } else {
+          alert(`No se pudo vaciar la veterinaria: ${d.error || 'error desconocido'}`);
+        }
+        return;
+      }
+
+      const btnArca = e.target.closest('[data-arca-lock]');
+      if (btnArca) {
+        const idNum = Number(btnArca.dataset.arcaLock);
+        const bloquear = btnArca.dataset.lock === '1';
+        const vet = veterinariasCache.find((item) => Number(item.id) === idNum);
+        const nombreV = vet ? vet.nombre_veterinaria : `#${idNum}`;
+        const msgConf = bloquear
+          ? `¿Volver a bloquear la configuración ARCA de "${nombreV}"?`
+          : `¿Habilitar temporalmente la edición de ARCA para "${nombreV}"? Volverá a bloquearse automáticamente apenas guarden sus datos.`;
+        if (!confirm(msgConf)) return;
+        const r = await fetch(`/api/admin/veterinarias/${idNum}/arca-bloqueo`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bloqueado: bloquear })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          alert(d.mensaje);
+          cargarVeterinarias();
+        } else {
+          alert(d.error || 'No se pudo actualizar el bloqueo ARCA.');
+        }
+        return;
+      }
+
+      const btnElim = e.target.closest('[data-eliminar]');
+      if (btnElim) {
+        const idNum = Number(btnElim.dataset.eliminar);
+        const vet = veterinariasCache.find((item) => Number(item.id) === idNum);
+        const etiqueta = vet ? `${vet.nombre_veterinaria} (#${idNum})` : `veterinaria #${idNum}`;
+        const ok = confirm(
+          `¿ELIMINAR DEFINITIVAMENTE la veterinaria bloqueada "${etiqueta}" y todos sus registros históricos?\n\nEsta acción no se puede deshacer.`
+        );
+        if (!ok) return;
+        const r = await fetch(`/api/admin/veterinarias/${idNum}`, { method: 'DELETE' });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          alert(`Veterinaria ${etiqueta} eliminada correctamente.`);
+          cargarVeterinarias();
+        } else {
+          alert(`No se pudo eliminar la veterinaria: ${d.error || 'error desconocido'}`);
+        }
+      }
+    });
+
+    function abrirModalEditar(id) {
+      const vet = veterinariasCache.find((item) => item.id === id);
+      if (!vet) return;
+
+      document.getElementById('tituloModalEditar').textContent = `Editar veterinaria — ${vet.nombre_veterinaria}`;
+      document.getElementById('editId').value = vet.id;
+      document.getElementById('editNombreVet').value = vet.nombre_veterinaria || '';
+      document.getElementById('editNombre').value = vet.nombre || '';
+      document.getElementById('editApellido').value = vet.apellido || '';
+      document.getElementById('editDni').value = vet.dni || '';
+      document.getElementById('editDireccion').value = vet.direccion || '';
+      document.getElementById('editTelefono').value = vet.telefono || '';
+      document.getElementById('editEmail').value = vet.email || '';
+      document.getElementById('editUsuario').value = vet.usuario || '';
+      document.getElementById('editPassword').value = '';
+      document.getElementById('editLicencia').value = vet.tipo_licencia || 'MENSUAL';
+      document.getElementById('editVencimiento').value = vet.fecha_vencimiento || '';
+      document.getElementById('editNotas').value = vet.notas_cobro || '';
+      document.getElementById('editPago').checked = Boolean(vet.pago_validado);
+      document.getElementById('editActivo').checked = Boolean(vet.activo);
+      document.getElementById('msgEditar').textContent = '';
+
+      document.getElementById('modalEditar').classList.add('open');
+    }
+
+    function cerrarModalEditar() {
+      document.getElementById('modalEditar').classList.remove('open');
+    }
+
+    document.getElementById('formEditar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const msg = document.getElementById('msgEditar');
+      msg.textContent = '';
+
+      const payload = {
+        nombre_veterinaria: document.getElementById('editNombreVet').value,
+        nombre: document.getElementById('editNombre').value,
+        apellido: document.getElementById('editApellido').value,
+        dni: document.getElementById('editDni').value,
+        direccion: document.getElementById('editDireccion').value,
+        telefono: document.getElementById('editTelefono').value,
+        email: document.getElementById('editEmail').value,
+        usuario: document.getElementById('editUsuario').value,
+        tipo_licencia: document.getElementById('editLicencia').value,
+        fecha_vencimiento: document.getElementById('editVencimiento').value,
+        notas_cobro: document.getElementById('editNotas').value,
+        pago_validado: document.getElementById('editPago').checked,
+        activo: document.getElementById('editActivo').checked
+      };
+
+      const nuevaPass = document.getElementById('editPassword').value;
+      if (nuevaPass) payload.nueva_password = nuevaPass;
+
+      const res = await fetch(`/api/admin/veterinarias/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = data.error || 'Error al guardar cambios.';
+        return;
+      }
+
+      cerrarModalEditar();
+      cargarVeterinarias();
+    });
+
+    async function actualizarVet(id, cambios) {
+      await fetch(`/api/admin/veterinarias/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cambios)
+      });
+      cargarVeterinarias();
+    }
+
+    document.getElementById('formAlta').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.pago_validado = e.target.pago_validado.checked;
+      payload.activo = e.target.activo.checked;
+
+      const msg = document.getElementById('msgAlta');
+      msg.textContent = '';
+
+      const res = await fetch('/api/admin/veterinarias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = data.error || 'Error al registrar.';
+        return;
+      }
+      msg.style.color = '#0f766e';
+      msg.textContent = 'Veterinaria registrada correctamente.';
+      e.target.reset();
+      e.target.activo.checked = true;
+      cargarVeterinarias();
+    });
+
+    async function cargarBotGlobal() {
+      const r = await fetch('/api/admin/bot-whatsapp');
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return;
+      document.getElementById('admWaActivo').value = d.wa_activo ? '1' : '0';
+      document.getElementById('admWaProveedor').value = d.wa_proveedor || 'META_CLOUD';
+      document.getElementById('admWaHoras').value = d.wa_horas_antes || 24;
+      document.getElementById('admWaPhoneId').value = d.wa_phone_number_id || '';
+      document.getElementById('admWaToken').value = '';
+      document.getElementById('admWaToken').placeholder = d.tiene_wa_access_token ? 'Token guardado (dejar vacío para mantener)' : 'EAA...';
+      document.getElementById('admWaWebhook').value = d.wa_webhook_url || '';
+      document.getElementById('admWaApiKey').value = '';
+      document.getElementById('admWaApiKey').placeholder = d.tiene_wa_api_key ? 'API Key guardada (dejar vacío para mantener)' : 'Opcional';
+      document.getElementById('admWaPlantilla').value = d.wa_plantilla || '';
+
+      const badge = document.getElementById('badgeBotGlobal');
+      if (d.wa_activo) {
+        badge.className = 'badge badge-ok';
+        badge.textContent = 'Bot Global Activo';
+      } else {
+        badge.className = 'badge badge-off';
+        badge.textContent = 'Inactivo / Manual';
+      }
+
+      const rLogs = await fetch('/api/admin/bot-whatsapp/logs');
+      const logs = await rLogs.json().catch(() => []);
+      const tb = document.getElementById('tbBotGlobalLogs');
+      if (!Array.isArray(logs) || !logs.length) {
+        tb.innerHTML = '<tr><td colspan="5" style="color:#64748b;">Sin envíos registrados aún.</td></tr>';
+      } else {
+        tb.innerHTML = logs.map((l) => `
+          <tr>
+            <td>${esc(l.creado_en || '-')}</td>
+            <td><strong>${esc(l.nombre_veterinaria || ('#' + l.veterinaria_id))}</strong></td>
+            <td>+${esc(l.telefono)}</td>
+            <td><span class="badge ${l.estado === 'ENVIADO' ? 'badge-ok' : 'badge-off'}">${esc(l.estado)}</span></td>
+            <td style="font-size:12px;color:#475569;">${esc(l.mensaje)}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    document.getElementById('formBotGlobal').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('msgBotGlobal');
+      msg.textContent = 'Guardando...';
+      msg.style.color = '#334155';
+      const payload = {
+        wa_activo: document.getElementById('admWaActivo').value === '1',
+        wa_proveedor: document.getElementById('admWaProveedor').value,
+        wa_horas_antes: Number(document.getElementById('admWaHoras').value || 24),
+        wa_phone_number_id: document.getElementById('admWaPhoneId').value.trim(),
+        wa_access_token: document.getElementById('admWaToken').value.trim(),
+        wa_webhook_url: document.getElementById('admWaWebhook').value.trim(),
+        wa_api_key: document.getElementById('admWaApiKey').value.trim(),
+        wa_plantilla: document.getElementById('admWaPlantilla').value.trim()
+      };
+      const r = await fetch('/api/admin/bot-whatsapp', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = d.error || 'Error al guardar Bot Global.';
+        return;
+      }
+      msg.style.color = '#0f766e';
+      msg.textContent = d.mensaje || 'Bot Global guardado.';
+      cargarBotGlobal();
+    });
+
+    document.getElementById('btnProbarBotGlobal').addEventListener('click', async () => {
+      const tel = document.getElementById('admWaTelTest').value.trim();
+      const msg = document.getElementById('msgBotGlobal');
+      if (!tel) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = 'Ingresá un número de teléfono para probar.';
+        return;
+      }
+      msg.style.color = '#334155';
+      msg.textContent = 'Enviando prueba...';
+      const r = await fetch('/api/admin/bot-whatsapp/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ telefono: tel })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = d.error || 'Falló la prueba.';
+        return;
+      }
+      msg.style.color = '#0f766e';
+      msg.textContent = d.mensaje || 'Prueba enviada.';
+      cargarBotGlobal();
+    });
+
+    cargarVeterinarias();
+    cargarBotGlobal();
+  </script>
+</body>
+</html>
