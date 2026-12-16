@@ -311,6 +311,35 @@
       movState.detallesPlanos = aplanarDetalles(movState.detallesObj);
       movState.turnos = Array.isArray(data.turnos) ? data.turnos : [];
       pintarMovimientoDiario();
+      cargarAuditoriaVet();
+    } catch (_) {}
+  }
+
+  async function cargarAuditoriaVet() {
+    const vetId = getVetId();
+    const panel = document.getElementById('panelAuditoriaVet');
+    const tb = document.getElementById('tbAuditoriaVet');
+    if (!vetId || !panel || !tb) return;
+    try {
+      const r = await apiFetch(`/api/vet/${vetId}/auditoria`);
+      if (!r.ok) return;
+      const rows = await r.json();
+      if (!Array.isArray(rows) || !rows.length) {
+        panel.style.display = 'none';
+        return;
+      }
+      panel.style.display = 'block';
+      tb.innerHTML = rows
+        .map(
+          (a) => `<tr>
+          <td><small>${esc(a.creado_en)}</small></td>
+          <td><strong>${esc(a.descripcion)}</strong><br><small style="color:#64748b">Fecha mov.: ${esc(a.fecha_movimiento)}</small></td>
+          <td><span class="badge badge-amber">${esc(a.cambio_resumen)}</span></td>
+          <td>${esc(a.motivo || '-')}</td>
+          <td><span class="badge badge-slate">Admin (${esc(a.admin_usuario)})</span></td>
+        </tr>`
+        )
+        .join('');
     } catch (_) {}
   }
 
@@ -718,11 +747,25 @@
       const r = await apiFetch(`/api/vet/${vetId}/productos`);
       const data = await r.json();
       prodsCache = Array.isArray(data) ? data : [];
+      if (window.CuidaVetOffline) {
+        window.CuidaVetOffline.guardarSnapshot(vetId, 'productos', prodsCache);
+      }
       document.getElementById('cntProd').textContent = `${prodsCache.length} ${prodsCache.length === 1 ? 'producto' : 'productos'}`;
       pintarSelectVenta(prodsCache);
       renderAlertaStockMinimo(prodsCache);
       filtrarStock();
-    } catch (_) {}
+    } catch (_) {
+      if (window.CuidaVetOffline) {
+        const cached = await window.CuidaVetOffline.leerSnapshot(vetId, 'productos');
+        if (Array.isArray(cached)) {
+          prodsCache = cached;
+          document.getElementById('cntProd').textContent = `${prodsCache.length} productos (offline)`;
+          pintarSelectVenta(prodsCache);
+          renderAlertaStockMinimo(prodsCache);
+          filtrarStock();
+        }
+      }
+    }
   }
 
   function actualizarVisorPOS() {
@@ -961,22 +1004,78 @@
     }
 
     const snap = cart.map((x) => Object.assign({}, x));
-    const r = await apiFetch(`/api/vet/${getVetId()}/ventas`, {
-      method: 'POST',
-      body: JSON.stringify({
-        items: snap.map((x) => ({ producto_id: x.producto_id, cantidad: x.cantidad })),
-        forma_pago: medio,
-        cliente_nombre: cli,
-        cliente_telefono: tel,
-        fecha,
-        descuento_pct: pct,
-        tipo_comprobante: modoComprobante || '',
-        receptor_doc: (document.getElementById('vDocFiscal').value || '').trim(),
-        receptor_condicion_iva: document.getElementById('vCondIva').value || 'CONSUMIDOR_FINAL',
-        receptor_domicilio: (document.getElementById('vDomFiscal').value || '').trim(),
-        observaciones: (document.getElementById('cvObsComp').value || '').trim()
-      })
-    });
+    const payloadVenta = {
+      items: snap.map((x) => ({ producto_id: x.producto_id, cantidad: x.cantidad })),
+      forma_pago: medio,
+      cliente_nombre: cli,
+      cliente_telefono: tel,
+      fecha,
+      descuento_pct: pct,
+      tipo_comprobante: modoComprobante || '',
+      receptor_doc: (document.getElementById('vDocFiscal').value || '').trim(),
+      receptor_condicion_iva: document.getElementById('vCondIva').value || 'CONSUMIDOR_FINAL',
+      receptor_domicilio: (document.getElementById('vDomFiscal').value || '').trim(),
+      observaciones: (document.getElementById('cvObsComp').value || '').trim()
+    };
+
+    async function guardarVentaOffline() {
+      if (modoComprobante === 'FACTURA') {
+        setMsg('msgVenta', 'Sin internet no es posible solicitar el CAE a ARCA/AFIP. Emití un Comprobante X para trabajar offline.', true);
+        return;
+      }
+      if (!window.CuidaVetOffline) {
+        setMsg('msgVenta', 'Sin conexión a internet.', true);
+        return;
+      }
+      const { tot } = actualizarVisorPOS();
+      const vetId = getVetId();
+      await window.CuidaVetOffline.encolarOperacion({
+        vetId,
+        tipo: 'VENTA',
+        payload: payloadVenta,
+        resumenUi: `Venta ${medio} (${snap.length} ítem/s) por ${fmtPesos(tot)} — ${cli}`
+      });
+      // Descontar stock localmente en caché para que la pantalla quede actualizada
+      for (const it of snap) {
+        const pLocal = prodsCache.find((p) => Number(p.id) === Number(it.producto_id));
+        if (pLocal) pLocal.cantidad = Math.max(0, Number(pLocal.cantidad || 0) - Number(it.cantidad || 0));
+      }
+      await window.CuidaVetOffline.guardarSnapshot(vetId, 'productos', prodsCache);
+      pintarSelectVenta(prodsCache);
+      filtrarStock();
+
+      cart = [];
+      pintarCarrito();
+      setMsg('msgVenta', `🟡 Sin internet: venta guardada en modo offline (${fmtPesos(tot)}). Se sincronizará automáticamente al volver la conexión.`);
+      actualizarEstadoRedUI();
+
+      if (modoComprobante === 'COMP_X') {
+        abrirModalComprobante(false, snap, {
+          cliente: cli,
+          telefono: tel,
+          medio,
+          descuentoPct: pct,
+          total: tot,
+          comprobante: null
+        });
+      }
+    }
+
+    if (!navigator.onLine) {
+      await guardarVentaOffline();
+      return;
+    }
+
+    let r;
+    try {
+      r = await apiFetch(`/api/vet/${getVetId()}/ventas`, {
+        method: 'POST',
+        body: JSON.stringify(payloadVenta)
+      });
+    } catch (_) {
+      await guardarVentaOffline();
+      return;
+    }
 
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -1330,6 +1429,44 @@
       .join('');
   }
 
+  function normTextoCta(s) {
+    return String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function pintarListaCuentasCorrientes() {
+    const tb = document.getElementById('tbCtaLista');
+    const q = normTextoCta(document.getElementById('qCta')?.value || '');
+    const filtrados = q
+      ? ctaCache.filter(
+          (c) =>
+            normTextoCta(c.cliente_nombre).includes(q) ||
+            normTextoCta(c.cliente_telefono).includes(q)
+        )
+      : ctaCache;
+
+    if (!filtrados.length) {
+      tb.innerHTML = ctaCache.length
+        ? "<tr><td colspan='3'>No hay clientes que coincidan con la búsqueda.</td></tr>"
+        : "<tr><td colspan='3'>Sin cuentas corrientes registradas.</td></tr>";
+      return;
+    }
+
+    tb.innerHTML = filtrados
+      .map((c) => {
+        const idxReal = ctaCache.indexOf(c);
+        return `<tr>
+          <td><strong>${esc(c.cliente_nombre)}</strong>${c.cliente_telefono ? ` <small style="color:#64748b">(${esc(c.cliente_telefono)})</small>` : ''}</td>
+          <td style="font-weight:700;color:${Number(c.saldo || 0) > 0 ? '#b91c1c' : '#0f766e'}">${fmtPesos(c.saldo || 0)}</td>
+          <td><button type="button" class="btn btn-sm" data-open-cta="${idxReal}">Ver ficha</button></td>
+        </tr>`;
+      })
+      .join('');
+  }
+
   async function cargarCuentasCorrientes() {
     const vetId = getVetId();
     if (!vetId) return;
@@ -1343,20 +1480,7 @@
         ? `${ctaCache.length} cliente(s) con cuenta corriente · Total adeudado: ${fmtPesos(totalDeuda)}`
         : 'Sin movimientos en cuenta corriente.';
 
-      if (!ctaCache.length) {
-        tb.innerHTML = "<tr><td colspan='3'>Sin cuentas corrientes registradas.</td></tr>";
-        return;
-      }
-
-      tb.innerHTML = ctaCache
-        .map(
-          (c, idx) => `<tr>
-          <td><strong>${esc(c.cliente_nombre)}</strong>${c.cliente_telefono ? ` <small style="color:#64748b">(${esc(c.cliente_telefono)})</small>` : ''}</td>
-          <td style="font-weight:700;color:${Number(c.saldo || 0) > 0 ? '#b91c1c' : '#0f766e'}">${fmtPesos(c.saldo || 0)}</td>
-          <td><button type="button" class="btn btn-sm" data-open-cta="${idx}">Ver ficha</button></td>
-        </tr>`
-        )
-        .join('');
+      pintarListaCuentasCorrientes();
 
       if (ctaSelectedKey) {
         const hit = ctaCache.find((x) => ctaKey(x) === ctaSelectedKey);
@@ -1366,6 +1490,13 @@
       tb.innerHTML = "<tr><td colspan='3'>No se pudieron cargar las cuentas corrientes.</td></tr>";
     }
   }
+
+  document.getElementById('qCta')?.addEventListener('input', pintarListaCuentasCorrientes);
+  document.getElementById('btnLimpiarCta')?.addEventListener('click', () => {
+    const inp = document.getElementById('qCta');
+    if (inp) inp.value = '';
+    pintarListaCuentasCorrientes();
+  });
 
   document.getElementById('entFecha').value = hoyLocal();
   document.getElementById('tbCtaLista').addEventListener('click', (e) => {
@@ -2096,9 +2227,83 @@
     document.getElementById('cvBtnEntendidoVenc').onclick = () => ov.remove();
   }
 
+  // ---------------- MODO OFFLINE & SINCRONIZACIÓN PWA (v1.4) ----------------
+  async function actualizarEstadoRedUI() {
+    const btn = document.getElementById('btnEstadoRed');
+    if (!btn) return;
+    const vetId = getVetId();
+    const cola = window.CuidaVetOffline && vetId ? await window.CuidaVetOffline.listarCola(vetId) : [];
+    const n = cola.length;
+
+    if (!navigator.onLine) {
+      btn.style.background = 'rgba(217, 119, 6, 0.92)';
+      btn.textContent = n > 0 ? `🟡 Sin internet (${n} pend.)` : '🟡 Sin internet (Offline)';
+    } else if (n > 0) {
+      btn.style.background = 'rgba(2, 132, 199, 0.92)';
+      btn.textContent = `🔄 Pendientes (${n})`;
+    } else {
+      btn.style.background = 'rgba(255,255,255,0.18)';
+      btn.textContent = '🟢 En línea';
+    }
+
+    const resModal = document.getElementById('syncEstadoResumen');
+    const tb = document.getElementById('tbColaSync');
+    if (resModal) {
+      resModal.textContent = navigator.onLine
+        ? `Conexión activa · ${n} operación(es) pendiente(s) de sincronizar.`
+        : `Sin conexión a internet · ${n} operación(es) guardada(s) localmente.`;
+    }
+    if (tb) {
+      tb.innerHTML = n
+        ? cola
+            .map(
+              (c) => `<tr>
+              <td><small>${esc((c.creado_en || '').slice(11, 19))}</small></td>
+              <td><strong>${esc(c.tipo)}</strong></td>
+              <td>${esc(c.resumen_ui || '')}</td>
+            </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="3">No hay operaciones pendientes de sincronizar.</td></tr>';
+    }
+  }
+
+  async function ejecutarSincronizacionAuto(desdeBoton = false) {
+    const vetId = getVetId();
+    if (!window.CuidaVetOffline || !vetId) return;
+    if (!navigator.onLine) {
+      if (desdeBoton) setMsg('msgSyncModal', 'Seguís sin conexión a internet.', true);
+      actualizarEstadoRedUI();
+      return;
+    }
+    const res = await window.CuidaVetOffline.sincronizarCola(vetId, apiFetch);
+    await actualizarEstadoRedUI();
+    if (res && res.procesadas > 0) {
+      if (desdeBoton) setMsg('msgSyncModal', `✓ Se sincronizaron ${res.procesadas} operación(es) correctamente.`);
+      cargarStock();
+      cargarResumenDia();
+    } else if (desdeBoton) {
+      setMsg('msgSyncModal', res && res.pendientes === 0 ? 'Todo está sincronizado al día.' : 'No se pudieron sincronizar algunas operaciones.', Boolean(res && res.pendientes > 0));
+    }
+  }
+
+  document.getElementById('btnEstadoRed')?.addEventListener('click', async () => {
+    setMsg('msgSyncModal', '');
+    await actualizarEstadoRedUI();
+    document.getElementById('modalSyncOffline').classList.add('open');
+  });
+  document.getElementById('btnCerrarSync')?.addEventListener('click', () => {
+    document.getElementById('modalSyncOffline').classList.remove('open');
+  });
+  document.getElementById('btnSincronizarAhora')?.addEventListener('click', () => ejecutarSincronizacionAuto(true));
+  window.addEventListener('online', () => ejecutarSincronizacionAuto(false));
+  window.addEventListener('offline', () => actualizarEstadoRedUI());
+
   // ---------------- INICIO DE SESIÓN VERIFICADO ----------------
   (async function init() {
+    if (window.CuidaVetOffline) window.CuidaVetOffline.registrarServiceWorker();
     pintarHeaderVet();
+    actualizarEstadoRedUI();
     try {
       const r = await apiFetch('/api/me');
       const data = await r.json();
@@ -2110,8 +2315,14 @@
       sessionStorage.setItem('cuidavet_vet', JSON.stringify(vet));
       pintarHeaderVet();
       mostrarAlertaVencimiento(data.alerta_vencimiento || null);
+      await ejecutarSincronizacionAuto(false);
       await cargarResumenDia();
       cargarStock();
-    } catch (_) {}
+    } catch (_) {
+      // Si se abrió la app sin internet pero ya había sesión iniciada en este navegador
+      if (!navigator.onLine && vet && vet.id) {
+        await cargarStock();
+      }
+    }
   })();
 })();

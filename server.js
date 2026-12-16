@@ -718,6 +718,8 @@ app.post('/api/admin/veterinarias/:id/vaciar', requerirAuth(['admin']), async (r
     if (!vet) return res.status(404).json({ ok: false, error: 'Veterinaria no encontrada.' });
 
     const tablasTenant = [
+      'auditoria_correcciones',
+      'sync_operaciones',
       'whatsapp_logs',
       'comprobantes_emitidos',
       'accesos_veterinaria',
@@ -762,6 +764,8 @@ app.delete('/api/admin/veterinarias/:id', requerirAuth(['admin']), async (req, r
     if (!vet) return res.status(404).json({ ok: false, error: 'Veterinaria no encontrada.' });
 
     const tablasTenant = [
+      'auditoria_correcciones',
+      'sync_operaciones',
       'whatsapp_logs',
       'comprobantes_emitidos',
       'config_veterinaria',
@@ -961,6 +965,235 @@ app.get('/api/admin/veterinarias/:id/metricas', requerirAuth(['admin']), async (
   } catch (err) {
     console.error('Error calculando métricas:', err);
     res.status(500).json({ error: 'Error al calcular métricas de la veterinaria.' });
+  }
+});
+
+// ================= SUPERUSUARIO: CORRECCIÓN AUDITADA DE MOVIMIENTOS =================
+
+app.get('/api/admin/veterinarias/:id/movimientos', requerirAuth(['admin']), async (req, res) => {
+  try {
+    const vetId = Number(req.params.id || 0);
+    const fecha = String(req.query.fecha || '').trim();
+    const vet = await dbGet('SELECT id, nombre_veterinaria FROM veterinarias WHERE id = ?', [vetId]);
+    if (!vet) return res.status(404).json({ error: 'Veterinaria no encontrada.' });
+
+    let sqlHc = `
+      SELECT hc.*, p.nombre_mascota, p.dueno_nombre, p.dueno_telefono
+      FROM historia_clinica hc
+      LEFT JOIN pacientes p ON p.id = hc.paciente_id
+      WHERE hc.veterinaria_id = ?
+    `;
+    let sqlV = 'SELECT * FROM ventas WHERE veterinaria_id = ?';
+    const pHc = [vetId];
+    const pV = [vetId];
+
+    if (fecha) {
+      sqlHc += ' AND hc.fecha = ?';
+      sqlV += ' AND fecha = ?';
+      pHc.push(fecha);
+      pV.push(fecha);
+    }
+    sqlHc += ' ORDER BY hc.fecha DESC, hc.id DESC LIMIT 60';
+    sqlV += ' ORDER BY fecha DESC, id DESC LIMIT 60';
+
+    const [atenciones, ventas, auditoria] = await Promise.all([
+      dbAll(sqlHc, pHc),
+      dbAll(sqlV, pV),
+      dbAll('SELECT * FROM auditoria_correcciones WHERE veterinaria_id = ? ORDER BY id DESC LIMIT 40', [vetId])
+    ]);
+
+    res.json({ veterinaria: vet, atenciones, ventas, auditoria });
+  } catch (err) {
+    console.error('Error listando movimientos admin:', err);
+    res.status(500).json({ error: 'Error al consultar movimientos de la veterinaria.' });
+  }
+});
+
+app.patch('/api/admin/veterinarias/:id/historia/:hcId/cobro', requerirAuth(['admin']), async (req, res) => {
+  try {
+    const vetId = Number(req.params.id || 0);
+    const hcId = Number(req.params.hcId || 0);
+    const b = req.body || {};
+    const nuevoCobro = String(b.cobrado_en || '').toUpperCase();
+    const motivo = String(b.motivo || '').trim() || 'Corrección solicitada por la veterinaria';
+
+    if (!['NO_COBRADO', 'EFECTIVO', 'TRANSFERENCIA', 'CUENTA_CORRIENTE'].includes(nuevoCobro)) {
+      return res.status(400).json({ error: 'Método de cobro inválido.' });
+    }
+
+    const hc = await dbGet(
+      `SELECT hc.*, p.nombre_mascota, p.dueno_nombre, p.dueno_telefono
+       FROM historia_clinica hc
+       LEFT JOIN pacientes p ON p.id = hc.paciente_id
+       WHERE hc.id = ? AND hc.veterinaria_id = ?`,
+      [hcId, vetId]
+    );
+    if (!hc) return res.status(404).json({ error: 'Atención clínica no encontrada.' });
+
+    const cobroAnterior = String(hc.cobrado_en || 'NO_COBRADO').toUpperCase();
+    const montoAnterior = Number(hc.monto_atencion || 0);
+    const nuevoMonto = b.monto_atencion !== undefined ? Math.max(0, Number(b.monto_atencion || 0)) : montoAnterior;
+
+    if (cobroAnterior === nuevoCobro && Math.abs(montoAnterior - nuevoMonto) < 0.01) {
+      return res.status(400).json({ error: 'No hubo cambios respecto al estado actual.' });
+    }
+
+    const cliNombre = String(hc.dueno_nombre || 'Cliente').trim();
+    const cliTel = String(hc.dueno_telefono || '').trim();
+    const descMasc = `${hc.nombre_mascota || 'Paciente'} (${hc.tipo_registro || 'Atención'})`;
+
+    await dbRun('BEGIN TRANSACTION');
+    try {
+      await dbRun(
+        'UPDATE historia_clinica SET cobrado_en = ?, monto_atencion = ? WHERE id = ? AND veterinaria_id = ?',
+        [nuevoCobro, nuevoMonto, hcId, vetId]
+      );
+
+      // Si antes estaba en Cuenta Corriente y ahora pasó a otro método, quitar el cargo correspondiente
+      if (cobroAnterior === 'CUENTA_CORRIENTE' && nuevoCobro !== 'CUENTA_CORRIENTE') {
+        await dbRun(
+          `DELETE FROM cuenta_corriente
+           WHERE id = (
+             SELECT id FROM cuenta_corriente
+             WHERE veterinaria_id = ? AND fecha = ? AND tipo_movimiento = 'CARGO_ATENCION'
+               AND lower(trim(cliente_nombre)) = lower(trim(?))
+               AND ABS(monto - ?) < 0.05
+             ORDER BY id DESC LIMIT 1
+           )`,
+          [vetId, hc.fecha, cliNombre, montoAnterior]
+        );
+      }
+
+      // Si antes NO estaba en Cuenta Corriente y ahora pasa a Cuenta Corriente, crear cargo
+      if (cobroAnterior !== 'CUENTA_CORRIENTE' && nuevoCobro === 'CUENTA_CORRIENTE' && nuevoMonto > 0) {
+        const cliObj = await asegurarCliente(vetId, cliNombre, cliTel);
+        await dbRun(
+          `INSERT INTO cuenta_corriente
+            (veterinaria_id, cliente_id, fecha, cliente_nombre, cliente_telefono, tipo_movimiento, concepto, monto)
+           VALUES (?, ?, ?, ?, ?, 'CARGO_ATENCION', ?, ?)`,
+          [vetId, cliObj ? cliObj.id : null, hc.fecha, cliNombre, cliTel, `${hc.tipo_registro}: ${hc.nombre_mascota || ''}`, nuevoMonto]
+        );
+      }
+
+      // Si sigue en Cuenta Corriente pero cambió el monto, actualizar el cargo
+      if (cobroAnterior === 'CUENTA_CORRIENTE' && nuevoCobro === 'CUENTA_CORRIENTE' && Math.abs(montoAnterior - nuevoMonto) >= 0.01) {
+        await dbRun(
+          `UPDATE cuenta_corriente SET monto = ?
+           WHERE id = (
+             SELECT id FROM cuenta_corriente
+             WHERE veterinaria_id = ? AND fecha = ? AND tipo_movimiento = 'CARGO_ATENCION'
+               AND lower(trim(cliente_nombre)) = lower(trim(?))
+               AND ABS(monto - ?) < 0.05
+             ORDER BY id DESC LIMIT 1
+           )`,
+          [nuevoMonto, vetId, hc.fecha, cliNombre, montoAnterior]
+        );
+      }
+
+      const cambioTxt = `Cobro: ${cobroAnterior} ($${montoAnterior}) → ${nuevoCobro} ($${nuevoMonto})`;
+      const ahora = ahoraFechaHoraLocal();
+      await dbRun(
+        `INSERT INTO auditoria_correcciones
+          (veterinaria_id, admin_usuario, tipo_entidad, entidad_id, fecha_movimiento, descripcion, cambio_resumen, motivo, creado_en)
+         VALUES (?, ?, 'HISTORIA_CLINICA', ?, ?, ?, ?, ?, ?)`,
+        [vetId, req.authUser.usuario, hcId, hc.fecha, `${cliNombre} — ${descMasc}`, cambioTxt, motivo, ahora]
+      );
+
+      await dbRun('COMMIT');
+      res.json({ ok: true, mensaje: 'Atención corregida y registrada en auditoría.', cambio: cambioTxt });
+    } catch (innerErr) {
+      await dbRun('ROLLBACK').catch(() => {});
+      throw innerErr;
+    }
+  } catch (err) {
+    console.error('Error corrigiendo atención:', err);
+    res.status(500).json({ error: 'Error al corregir el cobro de la atención.' });
+  }
+});
+
+app.patch('/api/admin/veterinarias/:id/ventas/:ventaId/pago', requerirAuth(['admin']), async (req, res) => {
+  try {
+    const vetId = Number(req.params.id || 0);
+    const ventaId = Number(req.params.ventaId || 0);
+    const b = req.body || {};
+    const nuevoPago = String(b.forma_pago || '').toUpperCase();
+    const motivo = String(b.motivo || '').trim() || 'Corrección solicitada por la veterinaria';
+
+    if (!['EFECTIVO', 'TRANSFERENCIA', 'CUENTA_CORRIENTE'].includes(nuevoPago)) {
+      return res.status(400).json({ error: 'Forma de pago inválida.' });
+    }
+
+    const v = await dbGet('SELECT * FROM ventas WHERE id = ? AND veterinaria_id = ?', [ventaId, vetId]);
+    if (!v) return res.status(404).json({ error: 'Venta no encontrada.' });
+
+    const pagoAnterior = String(v.forma_pago || 'EFECTIVO').toUpperCase();
+    if (pagoAnterior === nuevoPago) {
+      return res.status(400).json({ error: 'La venta ya tiene ese medio de pago.' });
+    }
+
+    const cliNombre = String(v.cliente_nombre || 'Consumidor final').trim();
+    const cliTel = String(v.cliente_telefono || '').trim();
+    const total = Number(v.total || 0);
+
+    await dbRun('BEGIN TRANSACTION');
+    try {
+      await dbRun('UPDATE ventas SET forma_pago = ? WHERE id = ? AND veterinaria_id = ?', [nuevoPago, ventaId, vetId]);
+
+      if (pagoAnterior === 'CUENTA_CORRIENTE' && nuevoPago !== 'CUENTA_CORRIENTE') {
+        await dbRun(
+          `DELETE FROM cuenta_corriente
+           WHERE id = (
+             SELECT id FROM cuenta_corriente
+             WHERE veterinaria_id = ? AND fecha = ? AND tipo_movimiento = 'CARGO_PRODUCTO'
+               AND lower(trim(cliente_nombre)) = lower(trim(?))
+               AND ABS(monto - ?) < 0.05
+             ORDER BY id DESC LIMIT 1
+           )`,
+          [vetId, v.fecha, cliNombre, total]
+        );
+      }
+
+      if (pagoAnterior !== 'CUENTA_CORRIENTE' && nuevoPago === 'CUENTA_CORRIENTE' && total > 0) {
+        const cliObj = await asegurarCliente(vetId, cliNombre, cliTel);
+        await dbRun(
+          `INSERT INTO cuenta_corriente
+            (veterinaria_id, cliente_id, fecha, cliente_nombre, cliente_telefono, tipo_movimiento, concepto, monto)
+           VALUES (?, ?, ?, ?, ?, 'CARGO_PRODUCTO', ?, ?)`,
+          [vetId, cliObj ? cliObj.id : null, v.fecha, cliNombre, cliTel, `${v.cantidad}x ${v.producto_nombre}`, total]
+        );
+      }
+
+      const cambioTxt = `Medio de pago: ${pagoAnterior} → ${nuevoPago} ($${total})`;
+      const ahora = ahoraFechaHoraLocal();
+      await dbRun(
+        `INSERT INTO auditoria_correcciones
+          (veterinaria_id, admin_usuario, tipo_entidad, entidad_id, fecha_movimiento, descripcion, cambio_resumen, motivo, creado_en)
+         VALUES (?, ?, 'VENTA', ?, ?, ?, ?, ?, ?)`,
+        [vetId, req.authUser.usuario, ventaId, v.fecha, `${cliNombre} — ${v.cantidad}x ${v.producto_nombre}`, cambioTxt, motivo, ahora]
+      );
+
+      await dbRun('COMMIT');
+      res.json({ ok: true, mensaje: 'Venta corregida y registrada en auditoría.', cambio: cambioTxt });
+    } catch (innerErr) {
+      await dbRun('ROLLBACK').catch(() => {});
+      throw innerErr;
+    }
+  } catch (err) {
+    console.error('Error corrigiendo venta:', err);
+    res.status(500).json({ error: 'Error al corregir la forma de pago de la venta.' });
+  }
+});
+
+// Historial visible para la veterinaria de correcciones hechas por el Administrador
+app.get('/api/vet/:vetId/auditoria', requerirVetAcceso, async (req, res) => {
+  try {
+    const rows = await dbAll(
+      'SELECT * FROM auditoria_correcciones WHERE veterinaria_id = ? ORDER BY id DESC LIMIT 30',
+      [Number(req.params.vetId)]
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al consultar historial de correcciones.' });
   }
 });
 
@@ -2443,6 +2676,222 @@ app.get('/api/webhook/whatsapp', (req, res) => {
 app.post('/api/webhook/whatsapp', (req, res) => {
   // Preparado para procesar respuestas entrantes de pacientes (confirmación/reprogramación)
   res.status(200).json({ received: true });
+});
+
+// 13. Sincronización Offline Idempotente (Versión 1.4 PWA)
+app.post('/api/vet/:vetId/sync', requerirVetAcceso, async (req, res) => {
+  try {
+    const vetId = Number(req.params.vetId);
+    const operaciones = Array.isArray(req.body && req.body.operaciones) ? req.body.operaciones : [];
+    if (!operaciones.length) {
+      return res.json({ ok: true, procesadas: 0, resultados: [] });
+    }
+
+    const vetInfo = await dbGet('SELECT * FROM veterinarias WHERE id = ?', [vetId]);
+    const cfgVet = await obtenerOCrearConfigVet(vetId);
+    const resultados = [];
+
+    for (const op of operaciones) {
+      const syncId = String((op && op.sync_id) || '').trim();
+      const tipo = String((op && op.tipo) || '').toUpperCase();
+      const b = (op && op.payload) || {};
+
+      if (!syncId || !tipo) {
+        resultados.push({ sync_id: syncId || null, ok: false, error: 'Operación inválida sin sync_id o tipo.' });
+        continue;
+      }
+
+      // Idempotencia: si ya fue procesada antes, devolver resultado previo sin duplicar
+      const existente = await dbGet(
+        'SELECT resultado_json FROM sync_operaciones WHERE veterinaria_id = ? AND sync_id = ?',
+        [vetId, syncId]
+      );
+      if (existente) {
+        let prev = {};
+        try { prev = JSON.parse(existente.resultado_json || '{}'); } catch (_) {}
+        resultados.push({ sync_id: syncId, ok: true, duplicado: true, ...prev });
+        continue;
+      }
+
+      try {
+        let resOp = {};
+        await dbRun('BEGIN TRANSACTION');
+        try {
+          if (tipo === 'VENTA') {
+            const items = Array.isArray(b.items) && b.items.length
+              ? b.items
+              : [{ producto_id: b.producto_id, cantidad: b.cantidad }];
+            const pago = normalizarMedioPago(b.forma_pago || b.medio_pago || b.cobro);
+            const clienteNombre = String(b.cliente_nombre || (pago === 'CUENTA_CORRIENTE' ? '' : 'Consumidor final')).trim();
+            const clienteTel = String(b.cliente_telefono || '').trim();
+            const fechaVenta = String(b.fecha || hoyISO()).trim();
+            const descuentoPct = Math.min(100, Math.max(0, Number(b.descuento_pct || 0) || 0));
+            const tipoComp = String(b.tipo_comprobante || '').toUpperCase() === 'COMP_X' ? 'COMP_X' : '';
+
+            const cliObj = clienteNombre && clienteNombre.toLowerCase() !== 'consumidor final'
+              ? await asegurarCliente(vetId, clienteNombre, clienteTel)
+              : null;
+
+            let totalGeneral = 0;
+            const itemsComprobante = [];
+            const advertencias = [];
+
+            for (const it of items) {
+              const pid = Number(it.producto_id);
+              const cant = Math.max(1, parseInt(it.cantidad || 1, 10));
+              const prod = await dbGet('SELECT * FROM productos WHERE id = ? AND veterinaria_id = ?', [pid, vetId]);
+              if (!prod) continue;
+
+              const stockActual = parseInt(prod.cantidad || 0, 10);
+              const nuevoStock = Math.max(0, stockActual - cant);
+              if (stockActual < cant) {
+                advertencias.push(`Stock ajustado para ${prod.nombre} (disponible ${stockActual}, vendido offline ${cant})`);
+              }
+              await dbRun('UPDATE productos SET cantidad = ? WHERE id = ? AND veterinaria_id = ?', [nuevoStock, prod.id, vetId]);
+
+              const precioBase = Number(prod.precio_venta || 0);
+              const costoUnit = Number(prod.precio_compra || 0);
+              const precioUnit = Math.round((precioBase * (1 - descuentoPct / 100)) * 100) / 100;
+              const subtotal = Math.round(precioUnit * cant * 100) / 100;
+              totalGeneral += subtotal;
+
+              await dbRun(
+                `INSERT INTO ventas
+                  (veterinaria_id, fecha, cliente_nombre, cliente_telefono, producto_id, producto_nombre, cantidad, precio_unitario, costo_unitario, total, forma_pago)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [vetId, fechaVenta, clienteNombre, clienteTel, prod.id, prod.nombre, cant, precioUnit, costoUnit, subtotal, pago]
+              );
+              itemsComprobante.push({
+                producto_id: prod.id,
+                nombre: prod.nombre + (prod.presentacion ? ` (${prod.presentacion})` : ''),
+                cantidad: cant,
+                precio_unitario: precioUnit,
+                subtotal
+              });
+
+              if (pago === 'CUENTA_CORRIENTE') {
+                await dbRun(
+                  `INSERT INTO cuenta_corriente
+                    (veterinaria_id, cliente_id, fecha, cliente_nombre, cliente_telefono, tipo_movimiento, concepto, monto)
+                   VALUES (?, ?, ?, ?, ?, 'CARGO_PRODUCTO', ?, ?)`,
+                  [vetId, cliObj ? cliObj.id : null, fechaVenta, clienteNombre, clienteTel, `${cant}x ${prod.nombre}`, subtotal]
+                );
+              }
+            }
+
+            let comprobante = null;
+            if (tipoComp === 'COMP_X' && itemsComprobante.length) {
+              comprobante = await emitirComprobante({
+                vet: vetInfo,
+                config: cfgVet,
+                datos: {
+                  fecha: fechaVenta,
+                  es_fiscal: false,
+                  importe_total: Math.round(totalGeneral * 100) / 100,
+                  receptor_nombre: clienteNombre || 'Consumidor final',
+                  medio_pago: pago,
+                  observaciones: (b.observaciones ? `${b.observaciones} · ` : '') + 'Sincronizado desde modo offline',
+                  items: itemsComprobante
+                },
+                dbGet,
+                dbRun
+              });
+            }
+            resOp = { tipo, total: Math.round(totalGeneral * 100) / 100, comprobante, advertencias };
+          } else if (tipo === 'EGRESO') {
+            const desc = String(b.destinatario || b.concepto || '').trim();
+            const comp = String(b.factura || 'Comprobante').trim();
+            const val = Math.abs(Number(b.importe ?? b.monto ?? 0));
+            const mPago = String(b.forma_pago || 'EFECTIVO').toUpperCase() === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'EFECTIVO';
+            const fEgreso = String(b.fecha || hoyISO()).trim();
+            if (!desc || !(val > 0)) throw new Error('Egreso inválido.');
+            const r = await dbRun(
+              'INSERT INTO pagos_realizados (veterinaria_id, fecha, destinatario, factura, importe, forma_pago) VALUES (?, ?, ?, ?, ?, ?)',
+              [vetId, fEgreso, desc, comp, val, mPago]
+            );
+            resOp = { tipo, id: r.lastID };
+          } else if (tipo === 'PACIENTE') {
+            const cli = await asegurarCliente(vetId, b.dueno_nombre, b.dueno_telefono);
+            const row = await dbGet('SELECT COALESCE(MAX(codigo_numero), 0) + 1 AS siguiente FROM pacientes WHERE veterinaria_id = ?', [vetId]);
+            const codigo = row.siguiente;
+            const r = await dbRun(
+              `INSERT INTO pacientes
+                (veterinaria_id, cliente_id, codigo_numero, nombre_mascota, tipo_mascota, raza, edad, peso, dueno_nombre, dueno_telefono)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                vetId,
+                cli ? cli.id : null,
+                codigo,
+                String(b.nombre_mascota || '').trim(),
+                String(b.tipo_mascota || 'Perro').trim(),
+                String(b.raza || '').trim(),
+                String(b.edad || '').trim(),
+                String(b.peso || '').trim(),
+                String(b.dueno_nombre || '').trim(),
+                String(b.dueno_telefono || '').trim()
+              ]
+            );
+            resOp = { tipo, id: r.lastID, codigo_numero: codigo };
+          } else if (tipo === 'TURNO') {
+            const r = await dbRun(
+              `INSERT INTO turnos
+                (veterinaria_id, paciente_id, fecha, hora, mascota_nombre, dueno_nombre, telefono, motivo, estado)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE')`,
+              [
+                vetId,
+                b.paciente_id || null,
+                String(b.fecha || hoyISO()),
+                String(b.hora || '09:00'),
+                String(b.mascota_nombre || '').trim(),
+                String(b.dueno_nombre || '').trim(),
+                String(b.telefono || '').trim(),
+                String(b.motivo || 'Control / Turno').trim()
+              ]
+            );
+            resOp = { tipo, id: r.lastID };
+          } else if (tipo === 'ENTREGA_CTA_CTE') {
+            const nom = String(b.cliente_nombre || '').trim();
+            const tel = String(b.cliente_telefono || '').trim();
+            const monto = Math.abs(Number(b.monto || 0));
+            const med = String(b.medio_pago || 'EFECTIVO').toUpperCase() === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'EFECTIVO';
+            const f = String(b.fecha || hoyISO()).trim();
+            const cli = await asegurarCliente(vetId, nom, tel);
+            const r = await dbRun(
+              `INSERT INTO cuenta_corriente
+                (veterinaria_id, cliente_id, fecha, cliente_nombre, cliente_telefono, tipo_movimiento, concepto, monto, medio_pago)
+               VALUES (?, ?, ?, ?, ?, 'ENTREGA', ?, ?, ?)`,
+              [vetId, cli ? cli.id : null, f, nom, tel, String(b.concepto || 'Entrega a cuenta'), monto, med]
+            );
+            resOp = { tipo, id: r.lastID };
+          } else {
+            throw new Error(`Tipo de operación no soportado: ${tipo}`);
+          }
+
+          await dbRun(
+            'INSERT INTO sync_operaciones (veterinaria_id, sync_id, tipo, resultado_json) VALUES (?, ?, ?, ?)',
+            [vetId, syncId, tipo, JSON.stringify(resOp)]
+          );
+          await dbRun('COMMIT');
+          resultados.push({ sync_id: syncId, ok: true, ...resOp });
+        } catch (innerErr) {
+          await dbRun('ROLLBACK').catch(() => {});
+          throw innerErr;
+        }
+      } catch (opErr) {
+        resultados.push({ sync_id: syncId, ok: false, error: opErr.message || 'Error al sincronizar operación.' });
+      }
+    }
+
+    res.json({
+      ok: true,
+      procesadas: resultados.filter((r) => r.ok).length,
+      fallidas: resultados.filter((r) => !r.ok).length,
+      resultados
+    });
+  } catch (err) {
+    console.error('Error en /api/vet/:vetId/sync:', err);
+    res.status(500).json({ error: 'Error al sincronizar operaciones offline.' });
+  }
 });
 
 function obtenerPartesFechaHoraLocal() {

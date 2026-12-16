@@ -405,6 +405,55 @@
     </div>
   </div>
 
+  <!-- MODAL SUPERUSUARIO: CORRECCIÓN AUDITADA DE MOVIMIENTOS -->
+  <div class="modal-backdrop" id="modalSuperusuario">
+    <div class="modal-box" style="max-width:960px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:14px">
+        <div>
+          <h2 id="tituloModalSuper" style="margin:0">Modo Superusuario — Corregir Movimientos</h2>
+          <div style="font-size:12.5px;color:#64748b;margin-top:3px">
+            Cada corrección actualiza la caja y cuentas corrientes, y deja constancia visible para la veterinaria de que fue realizada por el Administrador.
+          </div>
+        </div>
+        <button type="button" class="btn-secondary" style="margin-top:0;padding:7px 14px" onclick="cerrarModalSuperusuario()">Cerrar</button>
+      </div>
+
+      <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:14px">
+        <div>
+          <label>Filtrar por fecha (opcional)</label>
+          <input type="date" id="superFecha" style="width:180px" />
+        </div>
+        <button type="button" class="btn-sm" style="padding:9px 14px;background:#0f766e;color:#fff;border-color:#0f766e" id="btnFiltrarSuper">Buscar movimientos</button>
+        <button type="button" class="btn-sm" style="padding:9px 14px" id="btnLimpiarSuper">Ver últimos 60</button>
+        <span id="msgSuper" style="font-size:13px;font-weight:700"></span>
+      </div>
+
+      <h3 style="margin:10px 0 6px;font-size:14px;color:#0f172a">Atenciones Clínicas (Historia Clínica)</h3>
+      <div class="table-wrap" style="max-height:240px;overflow:auto;margin-bottom:16px">
+        <table>
+          <thead><tr><th>FECHA</th><th>PACIENTE / DUEÑO</th><th>DETALLE</th><th>MONTO ($)</th><th>COBRADO EN</th><th>MOTIVO CORRECCIÓN</th><th>ACCIÓN</th></tr></thead>
+          <tbody id="tbSuperHc"><tr><td colspan="7">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:10px 0 6px;font-size:14px;color:#0f172a">Ventas de Productos</h3>
+      <div class="table-wrap" style="max-height:220px;overflow:auto;margin-bottom:16px">
+        <table>
+          <thead><tr><th>FECHA</th><th>CLIENTE</th><th>PRODUCTO</th><th>TOTAL</th><th>FORMA PAGO</th><th>MOTIVO CORRECCIÓN</th><th>ACCIÓN</th></tr></thead>
+          <tbody id="tbSuperVentas"><tr><td colspan="7">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:10px 0 6px;font-size:14px;color:#0f172a">Historial de Correcciones Auditadas (Visible para la Clínica)</h3>
+      <div class="table-wrap" style="max-height:180px;overflow:auto">
+        <table>
+          <thead><tr><th>FECHA CORR.</th><th>ADMIN</th><th>MOVIMIENTO</th><th>CAMBIO REALIZADO</th><th>MOTIVO</th></tr></thead>
+          <tbody id="tbSuperAudit"><tr><td colspan="5">Sin correcciones registradas.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       const t = sessionStorage.getItem('cuidavet_jwt');
@@ -503,6 +552,7 @@
           <td>
             <div class="actions">
               <button type="button" class="btn-metrics-sm" data-metricas="${esc(v.id)}">Métricas</button>
+              <button type="button" class="btn-sm" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;" data-super="${esc(v.id)}">Corregir Mov.</button>
               <button type="button" class="btn-sm" data-edit="${esc(v.id)}">Editar</button>
               ${btnArcaHtml}
               <button type="button" class="btn-sm" data-pago="${esc(v.id)}" data-val="${v.pago_validado ? 0 : 1}">
@@ -626,6 +676,9 @@
     document.getElementById('tablaVets').addEventListener('click', async (e) => {
       const btnMet = e.target.closest('[data-metricas]');
       if (btnMet) return abrirModalMetricas(Number(btnMet.dataset.metricas));
+
+      const btnSuper = e.target.closest('[data-super]');
+      if (btnSuper) return abrirModalSuperusuario(Number(btnSuper.dataset.super));
 
       const btnEdit = e.target.closest('[data-edit]');
       if (btnEdit) return abrirModalEditar(Number(btnEdit.dataset.edit));
@@ -752,6 +805,124 @@
     function cerrarModalEditar() {
       document.getElementById('modalEditar').classList.remove('open');
     }
+
+    let superVetId = null;
+    function cerrarModalSuperusuario() {
+      document.getElementById('modalSuperusuario').classList.remove('open');
+    }
+
+    async function cargarMovimientosSuper() {
+      if (!superVetId) return;
+      const fecha = document.getElementById('superFecha').value || '';
+      const q = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
+      const r = await fetch(`/api/admin/veterinarias/${superVetId}/movimientos${q}`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        document.getElementById('msgSuper').style.color = '#b91c1c';
+        document.getElementById('msgSuper').textContent = d.error || 'Error cargando movimientos.';
+        return;
+      }
+
+      const optsHc = ['NO_COBRADO', 'EFECTIVO', 'TRANSFERENCIA', 'CUENTA_CORRIENTE'];
+      const tbHc = document.getElementById('tbSuperHc');
+      tbHc.innerHTML = Array.isArray(d.atenciones) && d.atenciones.length
+        ? d.atenciones.map((hc) => `
+          <tr>
+            <td>${esc(hc.fecha)}</td>
+            <td><strong>${esc(hc.nombre_mascota || '-')}</strong><br><small style="color:#64748b">${esc(hc.dueno_nombre || '-')}</small></td>
+            <td style="font-size:12px">${esc(hc.tipo_registro)}: ${esc(hc.detalle)}</td>
+            <td><input type="number" step="0.01" min="0" id="hcMonto_${hc.id}" value="${Number(hc.monto_atencion || 0)}" style="width:92px;padding:5px" /></td>
+            <td>
+              <select id="hcCobro_${hc.id}" style="padding:5px;font-size:12px">
+                ${optsHc.map((o) => `<option value="${o}" ${String(hc.cobrado_en || '').toUpperCase() === o ? 'selected' : ''}>${o}</option>`).join('')}
+              </select>
+            </td>
+            <td><input id="hcMot_${hc.id}" placeholder="Motivo (ej: Error al cargar)" style="width:150px;padding:5px;font-size:12px" /></td>
+            <td><button type="button" class="btn-sm" style="background:#0f766e;color:#fff;border-color:#0f766e" onclick="corregirHcAdmin(${hc.id})">Guardar</button></td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="7">Sin atenciones registradas.</td></tr>';
+
+      const optsV = ['EFECTIVO', 'TRANSFERENCIA', 'CUENTA_CORRIENTE'];
+      const tbV = document.getElementById('tbSuperVentas');
+      tbV.innerHTML = Array.isArray(d.ventas) && d.ventas.length
+        ? d.ventas.map((v) => `
+          <tr>
+            <td>${esc(v.fecha)}</td>
+            <td>${esc(v.cliente_nombre || 'Consumidor final')}</td>
+            <td>${esc(v.cantidad)}x ${esc(v.producto_nombre)}</td>
+            <td><strong>$${Number(v.total || 0).toLocaleString('es-AR')}</strong></td>
+            <td>
+              <select id="vPago_${v.id}" style="padding:5px;font-size:12px">
+                ${optsV.map((o) => `<option value="${o}" ${String(v.forma_pago || '').toUpperCase() === o ? 'selected' : ''}>${o}</option>`).join('')}
+              </select>
+            </td>
+            <td><input id="vMot_${v.id}" placeholder="Motivo corrección" style="width:150px;padding:5px;font-size:12px" /></td>
+            <td><button type="button" class="btn-sm" style="background:#0f766e;color:#fff;border-color:#0f766e" onclick="corregirVentaAdmin(${v.id})">Guardar</button></td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="7">Sin ventas registradas.</td></tr>';
+
+      const tbA = document.getElementById('tbSuperAudit');
+      tbA.innerHTML = Array.isArray(d.auditoria) && d.auditoria.length
+        ? d.auditoria.map((a) => `
+          <tr>
+            <td style="font-size:12px">${esc(a.creado_en)}</td>
+            <td><code>${esc(a.admin_usuario)}</code></td>
+            <td style="font-size:12px">${esc(a.descripcion)} (${esc(a.fecha_movimiento)})</td>
+            <td><strong>${esc(a.cambio_resumen)}</strong></td>
+            <td style="font-size:12px">${esc(a.motivo)}</td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="5">Sin correcciones registradas aún.</td></tr>';
+    }
+
+    async function abrirModalSuperusuario(vetId) {
+      superVetId = vetId;
+      const vet = veterinariasCache.find((x) => Number(x.id) === Number(vetId));
+      document.getElementById('tituloModalSuper').textContent = `Modo Superusuario — ${vet ? vet.nombre_veterinaria : '#' + vetId}`;
+      document.getElementById('superFecha').value = '';
+      document.getElementById('msgSuper').textContent = '';
+      document.getElementById('modalSuperusuario').classList.add('open');
+      await cargarMovimientosSuper();
+    }
+
+    async function corregirHcAdmin(hcId) {
+      const msg = document.getElementById('msgSuper');
+      const cobrado_en = document.getElementById(`hcCobro_${hcId}`).value;
+      const monto_atencion = Number(document.getElementById(`hcMonto_${hcId}`).value || 0);
+      const motivo = document.getElementById(`hcMot_${hcId}`).value.trim() || 'Corrección solicitada por la clínica';
+      const r = await fetch(`/api/admin/veterinarias/${superVetId}/historia/${hcId}/cobro`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cobrado_en, monto_atencion, motivo })
+      });
+      const d = await r.json().catch(() => ({}));
+      msg.style.color = r.ok ? '#0f766e' : '#b91c1c';
+      msg.textContent = d.mensaje || d.error || '';
+      if (r.ok) cargarMovimientosSuper();
+    }
+
+    async function corregirVentaAdmin(ventaId) {
+      const msg = document.getElementById('msgSuper');
+      const forma_pago = document.getElementById(`vPago_${ventaId}`).value;
+      const motivo = document.getElementById(`vMot_${ventaId}`).value.trim() || 'Corrección solicitada por la clínica';
+      const r = await fetch(`/api/admin/veterinarias/${superVetId}/ventas/${ventaId}/pago`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forma_pago, motivo })
+      });
+      const d = await r.json().catch(() => ({}));
+      msg.style.color = r.ok ? '#0f766e' : '#b91c1c';
+      msg.textContent = d.mensaje || d.error || '';
+      if (r.ok) cargarMovimientosSuper();
+    }
+
+    document.getElementById('btnFiltrarSuper').addEventListener('click', cargarMovimientosSuper);
+    document.getElementById('btnLimpiarSuper').addEventListener('click', () => {
+      document.getElementById('superFecha').value = '';
+      cargarMovimientosSuper();
+    });
 
     document.getElementById('formEditar').addEventListener('submit', async (e) => {
       e.preventDefault();

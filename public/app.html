@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CuidaVet — Panel Veterinaria</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0f766e" />
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #eef3f2; color: #1e293b; }
@@ -112,6 +114,7 @@
       <span class="vet-loc" id="vetUbicacion"></span>
     </div>
     <div class="topbar-actions">
+      <button type="button" class="btn btn-sm" id="btnEstadoRed" style="background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.3);color:#fff;">🟢 En línea</button>
       <button type="button" class="btn btn-soporte" id="btnSoporte">SOPORTE</button>
       <button type="button" class="btn btn-ghost" id="btnSalir">Cerrar sesión</button>
     </div>
@@ -190,6 +193,24 @@
             <tbody id="tbTurnosHoy">
               <tr><td colspan="6">Cargando turnos de hoy...</td></tr>
             </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="panelAuditoriaVet" style="display:none;border-left:4px solid #f59e0b">
+        <div class="panel-head">
+          <h2>Correcciones realizadas por el Administrador (Soporte)</h2>
+          <span class="badge badge-amber">Registro de auditoría</span>
+        </div>
+        <div class="sub-strip">
+          Por seguridad de caja, estas correcciones fueron ejecutadas exclusivamente por el Administrador a pedido de la veterinaria.
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>FECHA CORR.</th><th>MOVIMIENTO</th><th>CAMBIO REALIZADO</th><th>MOTIVO</th><th>AUTORIZADO POR</th></tr>
+            </thead>
+            <tbody id="tbAuditoriaVet"></tbody>
           </table>
         </div>
       </div>
@@ -382,6 +403,10 @@
           <span class="badge badge-teal">Listado por cliente</span>
         </div>
         <div class="sub-strip" id="ctaResumen">Cargá ventas o atenciones en cuenta corriente para ver saldos pendientes.</div>
+        <div class="toolbar" style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <input id="qCta" type="search" placeholder="Buscar cliente por nombre, apellido o teléfono..." style="flex:1;min-width:240px" />
+          <button type="button" class="btn btn-sec btn-sm" id="btnLimpiarCta">Limpiar</button>
+        </div>
         <div class="tbl-wrap">
           <table>
             <thead>
@@ -758,6 +783,28 @@
     </div>
   </div>
 
+  <!-- MODAL ESTADO OFFLINE Y SINCRONIZACIÓN (v1.4) -->
+  <div class="modal-backdrop" id="modalSyncOffline" aria-hidden="true">
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="mSyncTitulo">
+      <div class="modal-head">
+        <h3 id="mSyncTitulo">Modo Offline y Sincronización</h3>
+        <button type="button" class="btn btn-sec btn-sm" id="btnCerrarSync">Cerrar</button>
+      </div>
+      <div class="sub-strip" id="syncEstadoResumen">Estado de conexión: En línea.</div>
+      <div class="tbl-wrap" style="margin-bottom:12px">
+        <table>
+          <thead><tr><th>HORA</th><th>OPERACIÓN</th><th>DETALLE</th></tr></thead>
+          <tbody id="tbColaSync"><tr><td colspan="3">No hay operaciones pendientes de sincronizar.</td></tr></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm" id="btnSincronizarAhora">Sincronizar ahora</button>
+      </div>
+      <div id="msgSyncModal" class="msg-line"></div>
+    </div>
+  </div>
+
+  <script src="/offline_sync.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

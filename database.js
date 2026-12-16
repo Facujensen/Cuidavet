@@ -346,6 +346,36 @@ async function initDb() {
     )
   `);
 
+  // 17. Registro de operaciones sincronizadas desde modo offline (evita duplicados)
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS sync_operaciones (
+      veterinaria_id INTEGER NOT NULL,
+      sync_id TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      resultado_json TEXT DEFAULT '{}',
+      creado_en TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (veterinaria_id, sync_id),
+      FOREIGN KEY (veterinaria_id) REFERENCES veterinarias(id)
+    )
+  `);
+
+  // 18. Auditoría de correcciones realizadas por el Super Admin sobre movimientos sensibles
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS auditoria_correcciones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      veterinaria_id INTEGER NOT NULL,
+      admin_usuario TEXT NOT NULL,
+      tipo_entidad TEXT NOT NULL,
+      entidad_id INTEGER NOT NULL,
+      fecha_movimiento TEXT DEFAULT '',
+      descripcion TEXT DEFAULT '',
+      cambio_resumen TEXT NOT NULL,
+      motivo TEXT DEFAULT '',
+      creado_en TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (veterinaria_id) REFERENCES veterinarias(id)
+    )
+  `);
+
   // Migraciones seguras para bases ya existentes
   await ensureColumn('config_veterinaria', 'afip_bloqueado', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn('veterinarias', 'email', "TEXT DEFAULT ''");
@@ -374,6 +404,7 @@ async function initDb() {
   await dbRun('CREATE INDEX IF NOT EXISTS idx_accesos_vet_fecha ON accesos_veterinaria(veterinaria_id, fecha)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_cbte_vet_num ON comprobantes_emitidos(veterinaria_id, punto_venta, tipo_cbte, numero_cbte)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_walogs_vet ON whatsapp_logs(veterinaria_id, creado_en)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_audit_vet ON auditoria_correcciones(veterinaria_id, id DESC)');
 
   // Sembrar Super Admin inicial desde variables de entorno si la tabla está vacía
   const adminCount = await dbGet('SELECT COUNT(*) AS c FROM admins');
