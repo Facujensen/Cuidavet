@@ -1757,13 +1757,15 @@ app.post('/api/vet/:vetId/ventas', requerirVetAcceso, async (req, res) => {
           error: 'Para emitir Factura A (Responsable Inscripto / Monotributo) ingresá un CUIT válido de 11 dígitos del cliente.'
         });
       }
+      const tieneCertDirecto = Boolean(String(cfgVet.afip_cert || '').trim() && String(cfgVet.afip_key || '').trim());
       if (
         String(cfgVet.afip_entorno || 'HOMOLOGACION').toUpperCase() === 'PRODUCCION' &&
+        !tieneCertDirecto &&
         !String(cfgVet.afip_api_url || '').trim() &&
         String(cfgVet.caea_contingencia || '').replace(/\D+/g, '').length !== 14
       ) {
         return res.status(400).json({
-          error: 'El entorno ARCA/AFIP está en PRODUCCIÓN pero falta conectar la URL/Token del conector fiscal (o CAEA) en Configuración.'
+          error: 'El entorno ARCA/AFIP está en PRODUCCIÓN pero falta cargar el Certificado (.crt) y Clave (.key) de ARCA (o URL conector / CAEA) en Configuración.'
         });
       }
     }

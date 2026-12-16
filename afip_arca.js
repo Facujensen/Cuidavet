@@ -1,4 +1,30 @@
-// Módulo de Facturación Electrónica Digital (Normativa AFIP / ARCA Argentina — RG 4291 y RG 4892/2020)
+// Módulo de Facturación Electrónica Digital (Normativa AFIP / ARCA Argentina — RG 4291, RG 4892/2020 y RG 5616)
+const forge = require('node-forge');
+
+const taCache = new Map();
+
+function xmlEscape(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function xmlUnescape(s) {
+  return String(s || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function extraerTagXml(xml, tag) {
+  const m = String(xml || '').match(new RegExp(`<(?:[a-zA-Z0-9_]+:)?${tag}[^>]*>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_]+:)?${tag}>`, 'i'));
+  return m ? m[1].trim() : '';
+}
 
 function limpiarDigitos(str) {
   return String(str || '').replace(/\D+/g, '');
@@ -124,6 +150,238 @@ async function obtenerSiguienteNumero(dbGet, vetId, puntoVenta, tipoCbte) {
   return Number((r && r.prox) || 1);
 }
 
+function condicionIvaReceptorId(cond) {
+  if (cond === 'RESPONSABLE_INSCRIPTO') return 1;
+  if (cond === 'EXENTO') return 4;
+  if (cond === 'MONOTRIBUTO') return 6;
+  return 5; // Consumidor Final
+}
+
+async function obtenerTicketAccesoWSAA({ cuitEmisor, certPem, keyPem, entorno }) {
+  const cacheKey = `${cuitEmisor}:${entorno}`;
+  const cached = taCache.get(cacheKey);
+  if (cached && cached.expMs > Date.now() + 5 * 60 * 1000) {
+    return cached;
+  }
+
+  const now = Date.now();
+  const genTime = new Date(now - 10 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const expTime = new Date(now + 10 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const uniqueId = Math.floor(now / 1000);
+
+  const ltrXml = `<?xml version="1.0" encoding="UTF-8"?>
+<loginTicketRequest version="1.0">
+  <header>
+    <uniqueId>${uniqueId}</uniqueId>
+    <generationTime>${genTime}</generationTime>
+    <expirationTime>${expTime}</expirationTime>
+  </header>
+  <service>wsfe</service>
+</loginTicketRequest>`;
+
+  let certObj;
+  let keyObj;
+  try {
+    certObj = forge.pki.certificateFromPem(certPem);
+    keyObj = forge.pki.privateKeyFromPem(keyPem);
+  } catch (e) {
+    const err = new Error('El Certificado (.crt) o la Clave Privada (.key) de ARCA no tienen un formato PEM válido.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const p7 = forge.pkcs7.createSignedData();
+  p7.content = forge.util.createBuffer(ltrXml, 'utf8');
+  p7.addCertificate(certObj);
+  p7.addSigner({
+    key: keyObj,
+    certificate: certObj,
+    digestAlgorithm: forge.pki.oids.sha256,
+    authenticatedAttributes: [
+      { type: forge.pki.oids.contentType, value: forge.pki.oids.data },
+      { type: forge.pki.oids.messageDigest },
+      { type: forge.pki.oids.signingTime, value: new Date() }
+    ]
+  });
+  p7.sign();
+  const cmsBase64 = forge.util.encode64(forge.asn1.toDer(p7.toAsn1()).getBytes());
+
+  const wsaaUrl = entorno === 'PRODUCCION'
+    ? 'https://wsaa.afip.gov.ar/ws/services/LoginCms'
+    : 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms';
+
+  const soapBody = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:wsaa="http://wsaa.view.sua.dv.fec.afip.gov">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <wsaa:loginCms>
+      <wsaa:in0>${cmsBase64}</wsaa:in0>
+    </wsaa:loginCms>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+  const resp = await fetch(wsaaUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: '""' },
+    body: soapBody
+  });
+  const txt = await resp.text();
+  if (!resp.ok) {
+    const fault = extraerTagXml(txt, 'faultstring') || `HTTP ${resp.status}`;
+    const err = new Error(`ARCA WSAA rechazó la autenticación: ${fault}`);
+    err.statusCode = 502;
+    throw err;
+  }
+
+  const innerXml = xmlUnescape(extraerTagXml(txt, 'loginCmsReturn'));
+  const token = extraerTagXml(innerXml, 'token');
+  const sign = extraerTagXml(innerXml, 'sign');
+  const expirationStr = extraerTagXml(innerXml, 'expirationTime');
+  if (!token || !sign) {
+    const err = new Error('No se pudo obtener Token/Sign desde ARCA WSAA.');
+    err.statusCode = 502;
+    throw err;
+  }
+
+  const expMs = expirationStr ? Date.parse(expirationStr) || (now + 11 * 3600 * 1000) : (now + 11 * 3600 * 1000);
+  const ta = { token, sign, expMs };
+  taCache.set(cacheKey, ta);
+  return ta;
+}
+
+async function llamarWSFE({ entorno, soapAction, bodyInner }) {
+  const wsfeUrl = entorno === 'PRODUCCION'
+    ? 'https://servicios1.afip.gov.ar/wsfev1/service.asmx'
+    : 'https://wswhomo.afip.gov.ar/wsfev1/service.asmx';
+
+  const envelope = `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    ${bodyInner}
+  </soap:Body>
+</soap:Envelope>`;
+
+  const resp = await fetch(wsfeUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/xml; charset=utf-8',
+      SOAPAction: `"http://ar.gov.afip.dif.FEV1/${soapAction}"`
+    },
+    body: envelope
+  });
+  const txt = await resp.text();
+  if (!resp.ok) {
+    const fault = extraerTagXml(txt, 'faultstring') || `HTTP ${resp.status}`;
+    const err = new Error(`ARCA WSFEv1 error: ${fault}`);
+    err.statusCode = 502;
+    throw err;
+  }
+  return txt;
+}
+
+async function emitirDirectoARCA({
+  entorno,
+  cuitEmisor,
+  certPem,
+  keyPem,
+  ptoVta,
+  tipoCbte,
+  docTipo,
+  docNro,
+  condReceptor,
+  fechaISO,
+  netoGravado,
+  ivaMonto,
+  importeTotal
+}) {
+  const ta = await obtenerTicketAccesoWSAA({ cuitEmisor, certPem, keyPem, entorno });
+
+  // 1. Consultar último comprobante autorizado en ARCA
+  const xmlUlt = await llamarWSFE({
+    entorno,
+    soapAction: 'FECompUltimoAutorizado',
+    bodyInner: `<FECompUltimoAutorizado xmlns="http://ar.gov.afip.dif.FEV1/">
+      <Auth>
+        <Token>${xmlEscape(ta.token)}</Token>
+        <Sign>${xmlEscape(ta.sign)}</Sign>
+        <Cuit>${cuitEmisor}</Cuit>
+      </Auth>
+      <PtoVta>${ptoVta}</PtoVta>
+      <CbteTipo>${tipoCbte}</CbteTipo>
+    </FECompUltimoAutorizado>`
+  });
+  const ultNro = parseInt(extraerTagXml(xmlUlt, 'CbteNro') || '0', 10) || 0;
+  const nroCbte = ultNro + 1;
+  const cbteFch = String(fechaISO || '').replace(/-/g, '');
+
+  const bloqueIva = ivaMonto > 0
+    ? `<Iva>
+         <AlicIva>
+           <Id>5</Id>
+           <BaseImp>${Number(netoGravado).toFixed(2)}</BaseImp>
+           <Importe>${Number(ivaMonto).toFixed(2)}</Importe>
+         </AlicIva>
+       </Iva>`
+    : '';
+
+  // 2. Solicitar CAE oficial en ARCA (FECAESolicitar)
+  const xmlCae = await llamarWSFE({
+    entorno,
+    soapAction: 'FECAESolicitar',
+    bodyInner: `<FECAESolicitar xmlns="http://ar.gov.afip.dif.FEV1/">
+      <Auth>
+        <Token>${xmlEscape(ta.token)}</Token>
+        <Sign>${xmlEscape(ta.sign)}</Sign>
+        <Cuit>${cuitEmisor}</Cuit>
+      </Auth>
+      <FeCAEReq>
+        <FeCabReq>
+          <CantReg>1</CantReg>
+          <PtoVta>${ptoVta}</PtoVta>
+          <CbteTipo>${tipoCbte}</CbteTipo>
+        </FeCabReq>
+        <FeDetReq>
+          <FECAEDetRequest>
+            <Concepto>1</Concepto>
+            <DocTipo>${docTipo}</DocTipo>
+            <DocNro>${docNro}</DocNro>
+            <CbteDesde>${nroCbte}</CbteDesde>
+            <CbteHasta>${nroCbte}</CbteHasta>
+            <CbteFch>${cbteFch}</CbteFch>
+            <ImpTotal>${Number(importeTotal).toFixed(2)}</ImpTotal>
+            <ImpTotConc>0.00</ImpTotConc>
+            <ImpNeto>${Number(netoGravado).toFixed(2)}</ImpNeto>
+            <ImpOpEx>0.00</ImpOpEx>
+            <ImpTrib>0.00</ImpTrib>
+            <ImpIVA>${Number(ivaMonto).toFixed(2)}</ImpIVA>
+            <MonId>PES</MonId>
+            <MonCotiz>1</MonCotiz>
+            <CondicionIVAReceptorId>${condicionIvaReceptorId(condReceptor)}</CondicionIVAReceptorId>
+            ${bloqueIva}
+          </FECAEDetRequest>
+        </FeDetReq>
+      </FeCAEReq>
+    </FECAESolicitar>`
+  });
+
+  const resultado = extraerTagXml(xmlCae, 'Resultado');
+  const cae = limpiarDigitos(extraerTagXml(xmlCae, 'CAE'));
+  const vtoRaw = limpiarDigitos(extraerTagXml(xmlCae, 'CAEFchVto'));
+
+  if (resultado !== 'A' || !cae) {
+    const errMsg = extraerTagXml(xmlCae, 'Msg') || 'ARCA rechazó el comprobante.';
+    const err = new Error(`ARCA: ${errMsg}`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const caeVto = vtoRaw.length === 8
+    ? `${vtoRaw.slice(0, 4)}-${vtoRaw.slice(4, 6)}-${vtoRaw.slice(6, 8)}`
+    : sumarDiasISO(fechaISO, 10);
+
+  return { nroCbte, cae, caeVto };
+}
+
 async function emitirComprobante({ vet, config, datos, dbGet, dbRun }) {
   const fecha = String(datos.fecha || new Date().toISOString().slice(0, 10)).slice(0, 10);
   const ptoVta = Math.max(1, parseInt((config && config.punto_venta) || 1, 10) || 1);
@@ -199,10 +457,32 @@ async function emitirComprobante({ vet, config, datos, dbGet, dbRun }) {
   let tipoCodAut = 'E';
 
   if (entorno === 'PRODUCCION') {
+    const certPem = String((config && config.afip_cert) || '').trim();
+    const keyPem = String((config && config.afip_key) || '').trim();
     const apiUrl = String((config && config.afip_api_url) || '').trim();
     const caea = limpiarDigitos(config && config.caea_contingencia);
 
-    if (modo === 'API_REST' && apiUrl) {
+    if (certPem && keyPem) {
+      // Conexión directa nativa con ARCA (WSAA + WSFEv1) usando el certificado propio de la veterinaria
+      const resArca = await emitirDirectoARCA({
+        entorno: 'PRODUCCION',
+        cuitEmisor,
+        certPem,
+        keyPem,
+        ptoVta,
+        tipoCbte: tipoInfo.tipo_cbte,
+        docTipo: docRec.doc_tipo,
+        docNro: docRec.doc_nro,
+        condReceptor,
+        fechaISO: fecha,
+        netoGravado,
+        ivaMonto,
+        importeTotal
+      });
+      nroCbte = resArca.nroCbte;
+      cae = resArca.cae;
+      caeVto = resArca.caeVto;
+    } else if (modo === 'API_REST' && apiUrl) {
       // Llamada al conector REST AFIP/ARCA configurado (ej. TusFacturasAPP / AfipSDK / microservicio WSFE)
       const resp = await fetch(apiUrl, {
         method: 'POST',
