@@ -1,0 +1,9 @@
+﻿node_modules/
+backups/
+*.log
+.env
+*.db
+*.db-shm
+*.db-wal
+*.mp4
+.DS_Store
