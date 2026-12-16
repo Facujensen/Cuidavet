@@ -492,6 +492,50 @@
     }
   }
 
+  async function emitirComprobanteDesdeRegistro({
+    url,
+    tipoComprobante,
+    conceptoItem,
+    monto,
+    clienteNombre,
+    clienteTel,
+    medioPago,
+    msgElemId
+  }) {
+    setMsg(msgElemId, 'Generando comprobante...');
+    try {
+      const r = await apiFetch(url, {
+        method: 'POST',
+        body: JSON.stringify({ tipo_comprobante: tipoComprobante })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.comprobante) {
+        setMsg(msgElemId, d.error || 'No se pudo emitir el comprobante.', true);
+        return;
+      }
+      setMsg(
+        msgElemId,
+        d.ya_existia
+          ? 'Comprobante recuperado listo para imprimir.'
+          : `${tipoComprobante === 'FACTURA' ? 'Factura Electrónica' : 'Comprobante X'} emitido correctamente.`
+      );
+      abrirModalComprobante(
+        Boolean(d.comprobante.es_fiscal),
+        [{ nombre: conceptoItem, cantidad: 1, precio_unitario: monto }],
+        {
+          cliente: clienteNombre || 'Consumidor final',
+          telefono: clienteTel || '',
+          medio: medioPago,
+          descuentoPct: 0,
+          total: monto,
+          comprobante: d.comprobante
+        }
+      );
+    } catch (err) {
+      setMsg(msgElemId, 'Error de conexión al emitir comprobante.', true);
+    }
+  }
+
   async function verHistoria(id, nom, info) {
     pacSelId = id;
     pacSelNom = nom;
@@ -500,7 +544,7 @@
     document.getElementById('titHist').textContent = `Historia clínica — ${nom}`;
     document.getElementById('boxHist').style.display = 'block';
     const tb = document.getElementById('tbHist');
-    tb.innerHTML = "<tr><td colspan='5'>Cargando historia...</td></tr>";
+    tb.innerHTML = "<tr><td colspan='6'>Cargando historia...</td></tr>";
 
     try {
       const r = await apiFetch(`/api/pacientes/${encodeURIComponent(id)}/historia`);
@@ -511,21 +555,46 @@
         `${pacSelInfo ? pacSelInfo + ' | ' : ''}${lista.length} registro(s) | Total atenciones: ${fmtPesos(tot)}`;
       tb.innerHTML = lista.length
         ? lista
-            .map(
-              (x) => `<tr>
-            <td>${esc(x.fecha)}</td>
-            <td><span class="badge badge-teal">${esc(x.tipo_registro)}</span></td>
-            <td>${esc(x.detalle)}</td>
-            <td><strong>${fmtPesos(x.monto_atencion || 0)}</strong></td>
-            <td>${badgeCobro(x.cobrado_en)}</td>
-          </tr>`
-            )
+            .map((x) => {
+              const cob = String(x.cobrado_en || '').toUpperCase();
+              const monto = Number(x.monto_atencion || 0);
+              const puedeComp = (cob === 'EFECTIVO' || cob === 'TRANSFERENCIA') && monto > 0;
+              const btns = puedeComp
+                ? `<div style="display:flex;gap:5px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-sm" data-hc-comp="${esc(x.id)}" data-tipo="COMP_X" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Comp. X</button>
+                    <button type="button" class="btn btn-sm" style="background:#1d4ed8" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>
+                  </div>`
+                : '<small style="color:#94a3b8">-</small>';
+              return `<tr>
+                <td>${esc(x.fecha)}</td>
+                <td><span class="badge badge-teal">${esc(x.tipo_registro)}</span></td>
+                <td>${esc(x.detalle)}</td>
+                <td><strong>${fmtPesos(monto)}</strong></td>
+                <td>${badgeCobro(x.cobrado_en)}</td>
+                <td>${btns}</td>
+              </tr>`;
+            })
             .join('')
-        : "<tr><td colspan='5'>Sin registros en historia clínica.</td></tr>";
+        : "<tr><td colspan='6'>Sin registros en historia clínica.</td></tr>";
     } catch (_) {
-      tb.innerHTML = "<tr><td colspan='5'>Error al cargar historia clínica.</td></tr>";
+      tb.innerHTML = "<tr><td colspan='6'>Error al cargar historia clínica.</td></tr>";
     }
   }
+
+  document.getElementById('tbHist').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hc-comp]');
+    if (!btn) return;
+    emitirComprobanteDesdeRegistro({
+      url: `/api/historia/${encodeURIComponent(btn.dataset.hcComp)}/comprobante`,
+      tipoComprobante: btn.dataset.tipo,
+      conceptoItem: btn.dataset.det || 'Atención veterinaria',
+      monto: Number(btn.dataset.monto || 0),
+      clienteNombre: (pacSelInfo.split('•').slice(-2, -1)[0] || '').trim() || 'Consumidor final',
+      clienteTel: (pacSelInfo.split('•').slice(-1)[0] || '').trim(),
+      medioPago: btn.dataset.cobro || 'EFECTIVO',
+      msgElemId: 'msgHist'
+    });
+  });
 
   document.getElementById('fHistFecha').value = hoyLocal();
   document.getElementById('btnBuscPac').addEventListener('click', () => cargarPacientes());
@@ -1425,29 +1494,54 @@
     const movs = Array.isArray(cli.movimientos) ? cli.movimientos : [];
     const tb = document.getElementById('tbFichaMovs');
     if (!movs.length) {
-      tb.innerHTML = "<tr><td colspan='4'>Sin movimientos registrados.</td></tr>";
+      tb.innerHTML = "<tr><td colspan='5'>Sin movimientos registrados.</td></tr>";
       return;
     }
     tb.innerHTML = movs
       .map((m) => {
         const tipo = String(m.tipo_movimiento || '').toUpperCase();
         const esEntrega = tipo === 'ENTREGA' || tipo === 'PAGO';
+        const medioPago = String(m.medio_pago || 'EFECTIVO').toUpperCase();
+        const montoAbs = Math.abs(Number(m.monto || 0));
         const badge = esEntrega
-          ? `<span class="badge badge-teal">Entrega (${esc(m.medio_pago || 'EFECTIVO')})</span>`
+          ? `<span class="badge badge-teal">Entrega (${esc(medioPago)})</span>`
           : tipo === 'CARGO_PRODUCTO'
           ? '<span class="badge badge-amber">Producto</span>'
           : '<span class="badge badge-slate">Atención</span>';
         const color = esEntrega ? '#047857' : '#b91c1c';
         const signo = esEntrega ? '-' : '+';
+        const puedeComp = esEntrega && m.id && (medioPago === 'EFECTIVO' || medioPago === 'TRANSFERENCIA') && montoAbs > 0;
+        const btns = puedeComp
+          ? `<div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm" data-cta-comp="${esc(m.id)}" data-tipo="COMP_X" data-monto="${montoAbs}" data-medio="${esc(medioPago)}" data-det="${esc(`Entrega saldo Cta. Cte. (${m.concepto || 'A cuenta'})`)}" data-cli="${esc(cli.cliente_nombre || '')}" data-tel="${esc(cli.cliente_telefono || '')}">Comp. X</button>
+              <button type="button" class="btn btn-sm" style="background:#1d4ed8" data-cta-comp="${esc(m.id)}" data-tipo="FACTURA" data-monto="${montoAbs}" data-medio="${esc(medioPago)}" data-det="${esc(`Entrega saldo Cta. Cte. (${m.concepto || 'A cuenta'})`)}" data-cli="${esc(cli.cliente_nombre || '')}" data-tel="${esc(cli.cliente_telefono || '')}">Factura</button>
+            </div>`
+          : '<small style="color:#94a3b8">-</small>';
         return `<tr>
           <td>${esc((m.fecha || '').slice(0, 10))}</td>
           <td>${badge}</td>
           <td>${esc(m.concepto || '-')}</td>
-          <td style="font-weight:700;color:${color}">${signo}${fmtPesos(Math.abs(Number(m.monto || 0)))}</td>
+          <td style="font-weight:700;color:${color}">${signo}${fmtPesos(montoAbs)}</td>
+          <td>${btns}</td>
         </tr>`;
       })
       .join('');
   }
+
+  document.getElementById('tbFichaMovs').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cta-comp]');
+    if (!btn) return;
+    emitirComprobanteDesdeRegistro({
+      url: `/api/cuenta-corriente/${encodeURIComponent(btn.dataset.ctaComp)}/comprobante`,
+      tipoComprobante: btn.dataset.tipo,
+      conceptoItem: btn.dataset.det || 'Entrega de saldo',
+      monto: Number(btn.dataset.monto || 0),
+      clienteNombre: btn.dataset.cli || 'Consumidor final',
+      clienteTel: btn.dataset.tel || '',
+      medioPago: btn.dataset.medio || 'EFECTIVO',
+      msgElemId: 'msgFichaCta'
+    });
+  });
 
   function normTextoCta(s) {
     return String(s || '')
