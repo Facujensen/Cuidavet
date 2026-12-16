@@ -1536,6 +1536,159 @@ app.post('/api/pacientes/:pacienteId/historia', requerirVetAcceso, async (req, r
   }
 });
 
+async function emitirComprobanteMovimiento({
+  tabla,
+  registroId,
+  vetId,
+  esFiscal,
+  fecha,
+  monto,
+  receptorNombre,
+  receptorDoc,
+  receptorCondIva,
+  medioPago,
+  conceptoItem,
+  comprobanteIdActual
+}) {
+  if (comprobanteIdActual) {
+    const existente = await dbGet('SELECT * FROM comprobantes_emitidos WHERE id = ? AND veterinaria_id = ?', [
+      comprobanteIdActual,
+      vetId
+    ]);
+    if (existente && (!esFiscal || existente.es_fiscal)) {
+      return { comprobante: existente, ya_existia: true };
+    }
+  }
+
+  const vetInfo = await dbGet('SELECT * FROM veterinarias WHERE id = ?', [vetId]);
+  const cfgVet = await dbGet('SELECT * FROM config_veterinaria WHERE veterinaria_id = ?', [vetId]);
+
+  if (esFiscal) {
+    if (!cfgVet || !cfgVet.cuit || !validarCuit(cfgVet.cuit)) {
+      const err = new Error('Para emitir Factura Electrónica primero configurá el CUIT y datos fiscales en "Configuración".');
+      err.statusCode = 400;
+      throw err;
+    }
+    const tieneCertDirecto = Boolean(String(cfgVet.afip_cert || '').trim() && String(cfgVet.afip_key || '').trim());
+    if (
+      String(cfgVet.afip_entorno || 'HOMOLOGACION').toUpperCase() === 'PRODUCCION' &&
+      !tieneCertDirecto &&
+      !String(cfgVet.afip_api_url || '').trim() &&
+      String(cfgVet.caea_contingencia || '').replace(/\D+/g, '').length !== 14
+    ) {
+      const err = new Error('Falta configurar el Certificado (.crt) y Clave (.key) de ARCA en Producción.');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const comprobante = await emitirComprobante({
+    vet: vetInfo,
+    config: cfgVet,
+    datos: {
+      fecha,
+      es_fiscal: esFiscal,
+      importe_total: monto,
+      receptor_nombre: receptorNombre || 'Consumidor final',
+      receptor_doc: receptorDoc || '',
+      receptor_condicion_iva: receptorCondIva || 'CONSUMIDOR_FINAL',
+      medio_pago: medioPago,
+      items: [{ nombre: conceptoItem, cantidad: 1, precio_unitario: monto, subtotal: monto }]
+    },
+    dbGet,
+    dbRun
+  });
+
+  await dbRun(`UPDATE ${tabla} SET comprobante_id = ? WHERE id = ? AND veterinaria_id = ?`, [
+    comprobante.id,
+    registroId,
+    vetId
+  ]);
+
+  return { comprobante, ya_existia: false };
+}
+
+app.post('/api/historia/:id/comprobante', requerirVetAcceso, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const check = await obtenerRecursoPropio('historia_clinica', id, req.authUser);
+    if (check.error) return res.status(check.status).json({ error: check.error });
+
+    const hc = check.row;
+    const cobro = String(hc.cobrado_en || '').toUpperCase();
+    const monto = Number(hc.monto_atencion || 0);
+    if (!['EFECTIVO', 'TRANSFERENCIA'].includes(cobro) || !(monto > 0)) {
+      return res.status(400).json({ error: 'Solo se pueden emitir comprobantes de atenciones cobradas en Efectivo o Transferencia con monto mayor a $0.' });
+    }
+
+    const pac = await dbGet('SELECT * FROM pacientes WHERE id = ?', [hc.paciente_id]);
+    const b = req.body || {};
+    const esFiscal = String(b.tipo_comprobante || '').toUpperCase() === 'FACTURA';
+
+    const out = await emitirComprobanteMovimiento({
+      tabla: 'historia_clinica',
+      registroId: hc.id,
+      vetId: hc.veterinaria_id,
+      esFiscal,
+      fecha: hc.fecha || hoyISO(),
+      monto,
+      receptorNombre: (pac && pac.dueno_nombre) || 'Consumidor final',
+      receptorDoc: b.receptor_doc || '',
+      receptorCondIva: b.receptor_condicion_iva || 'CONSUMIDOR_FINAL',
+      medioPago: cobro,
+      conceptoItem: `${hc.tipo_registro || 'Atención'}${pac ? ` - ${pac.nombre_mascota}` : ''}: ${hc.detalle || ''}`,
+      comprobanteIdActual: hc.comprobante_id
+    });
+
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    if (err && err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    console.error('Error emitiendo comprobante de atención:', err);
+    res.status(500).json({ error: 'No se pudo emitir el comprobante de la atención.' });
+  }
+});
+
+app.post('/api/cuenta-corriente/:id/comprobante', requerirVetAcceso, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const check = await obtenerRecursoPropio('cuenta_corriente', id, req.authUser);
+    if (check.error) return res.status(check.status).json({ error: check.error });
+
+    const mov = check.row;
+    const tipoMov = String(mov.tipo_movimiento || '').toUpperCase();
+    const medio = String(mov.medio_pago || '').toUpperCase();
+    const monto = Math.abs(Number(mov.monto || 0));
+
+    if (!['ENTREGA', 'PAGO'].includes(tipoMov) || !['EFECTIVO', 'TRANSFERENCIA'].includes(medio) || !(monto > 0)) {
+      return res.status(400).json({ error: 'Solo se pueden emitir comprobantes de entregas de saldo cobradas en Efectivo o Transferencia.' });
+    }
+
+    const b = req.body || {};
+    const esFiscal = String(b.tipo_comprobante || '').toUpperCase() === 'FACTURA';
+
+    const out = await emitirComprobanteMovimiento({
+      tabla: 'cuenta_corriente',
+      registroId: mov.id,
+      vetId: mov.veterinaria_id,
+      esFiscal,
+      fecha: mov.fecha || hoyISO(),
+      monto,
+      receptorNombre: mov.cliente_nombre || 'Consumidor final',
+      receptorDoc: b.receptor_doc || '',
+      receptorCondIva: b.receptor_condicion_iva || 'CONSUMIDOR_FINAL',
+      medioPago: medio,
+      conceptoItem: `Entrega saldo Cta. Cte. (${mov.concepto || 'A cuenta'})`,
+      comprobanteIdActual: mov.comprobante_id
+    });
+
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    if (err && err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    console.error('Error emitiendo comprobante de entrega:', err);
+    res.status(500).json({ error: 'No se pudo emitir el comprobante de la entrega.' });
+  }
+});
+
 // 5. Productos y Stock
 app.get('/api/vet/:vetId/productos', requerirVetAcceso, async (req, res) => {
   try {
