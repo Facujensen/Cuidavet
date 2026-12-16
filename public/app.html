@@ -694,10 +694,24 @@
                 <option value="PRODUCCION">PRODUCCIÓN (Emisión Fiscal Real)</option>
               </select>
             </div>
-            <div class="field"><label>URL Conector REST ARCA (Producción)</label><input id="cfgAfipApiUrl" placeholder="https://api.proveedor-afip.com/facturar" /></div>
+            <div class="field"><label>CAEA de Resguardo / Contingencia (14 díg.)</label><input id="cfgCaea" maxlength="14" placeholder="Opcional ante caída de ARCA" /></div>
+            <div class="field" style="grid-column:span 2">
+              <label>Conexión Directa ARCA — Certificado Digital (.crt) <small id="lblTieneAfipCert" style="color:#0f766e"></small></label>
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+                <input type="file" id="cfgAfipCertFile" accept=".crt,.pem,.cer,.txt" style="max-width:300px" />
+              </div>
+              <textarea id="cfgAfipCert" rows="3" placeholder="-----BEGIN CERTIFICATE----- (dejar vacío para mantener el actual)" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></textarea>
+            </div>
+            <div class="field" style="grid-column:span 2">
+              <label>Conexión Directa ARCA — Clave Privada (.key) <small id="lblTieneAfipKeyPem" style="color:#0f766e"></small></label>
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+                <input type="file" id="cfgAfipKeyFile" accept=".key,.pem,.txt" style="max-width:300px" />
+              </div>
+              <textarea id="cfgAfipKey" rows="3" placeholder="-----BEGIN RSA PRIVATE KEY----- (dejar vacío para mantener la actual)" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></textarea>
+            </div>
+            <div class="field"><label>URL Conector REST (opcional si usás tercero)</label><input id="cfgAfipApiUrl" placeholder="https://api.proveedor-afip.com/facturar" /></div>
             <div class="field"><label>API Key Conector <small id="lblTieneAfipKey" style="color:#0f766e"></small></label><input type="password" id="cfgAfipApiKey" placeholder="Dejar vacío para mantener actual" /></div>
             <div class="field"><label>Token / Bearer Conector <small id="lblTieneAfipToken" style="color:#0f766e"></small></label><input type="password" id="cfgAfipApiToken" placeholder="Dejar vacío para mantener actual" /></div>
-            <div class="field"><label>CAEA de Resguardo / Contingencia (14 díg.)</label><input id="cfgCaea" maxlength="14" placeholder="Opcional ante caída de ARCA" /></div>
           </div>
 
           <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid #e2e8f0">

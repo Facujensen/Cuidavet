@@ -15,6 +15,8 @@
     vet = null;
   }
 
+  let redOnlineReal = navigator.onLine;
+
   async function apiFetch(url, options = {}) {
     const t = sessionStorage.getItem('cuidavet_jwt');
     if (!t) {
@@ -26,7 +28,25 @@
       options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {},
       options.headers || {}
     );
-    const res = await fetch(url, Object.assign({}, options, { headers }));
+    const timeoutMs = Number(options.timeoutMs || 5000);
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    let res;
+    try {
+      res = await fetch(url, Object.assign({}, options, { headers, signal: ctrl ? ctrl.signal : options.signal }));
+      if (!redOnlineReal) {
+        redOnlineReal = true;
+        actualizarEstadoRedUI();
+      }
+    } catch (netErr) {
+      if (redOnlineReal) {
+        redOnlineReal = false;
+        actualizarEstadoRedUI();
+      }
+      throw netErr;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (res.status === 401 || res.status === 403) {
       const errData = await res.clone().json().catch(() => ({}));
       sessionStorage.removeItem('cuidavet_jwt');
@@ -1061,7 +1081,7 @@
       }
     }
 
-    if (!navigator.onLine) {
+    if (!navigator.onLine || !redOnlineReal) {
       await guardarVentaOffline();
       return;
     }
@@ -2066,7 +2086,7 @@
     if (banner) banner.style.display = bloqueado ? 'flex' : 'none';
     if (btnGuardar) btnGuardar.style.display = bloqueado ? 'none' : 'inline-flex';
     if (form) {
-      form.querySelectorAll('input, select').forEach((el) => {
+      form.querySelectorAll('input, select, textarea').forEach((el) => {
         el.disabled = Boolean(bloqueado);
       });
     }
@@ -2095,8 +2115,12 @@
         document.getElementById('cfgCaea').value = c.caea_contingencia || '';
         document.getElementById('cfgAfipApiKey').value = '';
         document.getElementById('cfgAfipApiToken').value = '';
+        document.getElementById('cfgAfipCert').value = '';
+        document.getElementById('cfgAfipKey').value = '';
         document.getElementById('lblTieneAfipKey').textContent = c.tiene_afip_api_key ? '(Cargada ✓)' : '';
         document.getElementById('lblTieneAfipToken').textContent = c.tiene_afip_api_token ? '(Cargado ✓)' : '';
+        document.getElementById('lblTieneAfipCert').textContent = c.tiene_afip_cert ? '(Certificado .crt cargado ✓)' : '';
+        document.getElementById('lblTieneAfipKeyPem').textContent = c.tiene_afip_key ? '(Clave privada .key cargada ✓)' : '';
 
         const bAfip = document.getElementById('badgeEstadoAfip');
         if (c.afip_bloqueado) {
@@ -2135,6 +2159,21 @@
     } catch (_) {}
   }
 
+  function conectarLectorArchivoPem(inputId, targetTextareaId) {
+    document.getElementById(inputId)?.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const ta = document.getElementById(targetTextareaId);
+        if (ta) ta.value = String(reader.result || '').trim();
+      };
+      reader.readAsText(file);
+    });
+  }
+  conectarLectorArchivoPem('cfgAfipCertFile', 'cfgAfipCert');
+  conectarLectorArchivoPem('cfgAfipKeyFile', 'cfgAfipKey');
+
   document.getElementById('fConfigIntegral').addEventListener('submit', async (e) => {
     e.preventDefault();
     setMsg('msgConfigIntegral', '');
@@ -2148,6 +2187,8 @@
       domicilio_fiscal: document.getElementById('cfgDomicilio').value.trim(),
       afip_activo: Boolean(document.getElementById('cfgCuit').value.trim()),
       afip_entorno: document.getElementById('cfgAfipEntorno').value,
+      afip_cert: document.getElementById('cfgAfipCert').value.trim(),
+      afip_key: document.getElementById('cfgAfipKey').value.trim(),
       afip_api_url: document.getElementById('cfgAfipApiUrl').value.trim(),
       afip_api_key: document.getElementById('cfgAfipApiKey').value.trim(),
       afip_api_token: document.getElementById('cfgAfipApiToken').value.trim(),
@@ -2235,7 +2276,8 @@
     const cola = window.CuidaVetOffline && vetId ? await window.CuidaVetOffline.listarCola(vetId) : [];
     const n = cola.length;
 
-    if (!navigator.onLine) {
+    const estaOnline = navigator.onLine && redOnlineReal;
+    if (!estaOnline) {
       btn.style.background = 'rgba(217, 119, 6, 0.92)';
       btn.textContent = n > 0 ? `🟡 Sin internet (${n} pend.)` : '🟡 Sin internet (Offline)';
     } else if (n > 0) {
@@ -2249,7 +2291,7 @@
     const resModal = document.getElementById('syncEstadoResumen');
     const tb = document.getElementById('tbColaSync');
     if (resModal) {
-      resModal.textContent = navigator.onLine
+      resModal.textContent = estaOnline
         ? `Conexión activa · ${n} operación(es) pendiente(s) de sincronizar.`
         : `Sin conexión a internet · ${n} operación(es) guardada(s) localmente.`;
     }
@@ -2268,10 +2310,40 @@
     }
   }
 
+  async function verificarConexionReal() {
+    if (!navigator.onLine) {
+      if (redOnlineReal) {
+        redOnlineReal = false;
+        await actualizarEstadoRedUI();
+      }
+      return false;
+    }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+    try {
+      const r = await fetch(`/health?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      const ok = Boolean(r && r.ok);
+      const volvio = !redOnlineReal && ok;
+      redOnlineReal = ok;
+      await actualizarEstadoRedUI();
+      if (volvio) ejecutarSincronizacionAuto(false);
+      return ok;
+    } catch (_) {
+      redOnlineReal = false;
+      await actualizarEstadoRedUI();
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function ejecutarSincronizacionAuto(desdeBoton = false) {
     const vetId = getVetId();
     if (!window.CuidaVetOffline || !vetId) return;
-    if (!navigator.onLine) {
+    if (!navigator.onLine || !redOnlineReal) {
       if (desdeBoton) setMsg('msgSyncModal', 'Seguís sin conexión a internet.', true);
       actualizarEstadoRedUI();
       return;
@@ -2289,15 +2361,22 @@
 
   document.getElementById('btnEstadoRed')?.addEventListener('click', async () => {
     setMsg('msgSyncModal', '');
-    await actualizarEstadoRedUI();
+    await verificarConexionReal();
     document.getElementById('modalSyncOffline').classList.add('open');
   });
   document.getElementById('btnCerrarSync')?.addEventListener('click', () => {
     document.getElementById('modalSyncOffline').classList.remove('open');
   });
-  document.getElementById('btnSincronizarAhora')?.addEventListener('click', () => ejecutarSincronizacionAuto(true));
-  window.addEventListener('online', () => ejecutarSincronizacionAuto(false));
-  window.addEventListener('offline', () => actualizarEstadoRedUI());
+  document.getElementById('btnSincronizarAhora')?.addEventListener('click', async () => {
+    await verificarConexionReal();
+    await ejecutarSincronizacionAuto(true);
+  });
+  window.addEventListener('online', () => verificarConexionReal());
+  window.addEventListener('offline', () => {
+    redOnlineReal = false;
+    actualizarEstadoRedUI();
+  });
+  setInterval(verificarConexionReal, 10000);
 
   // ---------------- INICIO DE SESIÓN VERIFICADO ----------------
   (async function init() {
