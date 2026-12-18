@@ -33,13 +33,14 @@ const {
   enviarMensajeWhatsApp,
   procesarRecordatoriosPendientes
 } = require('./whatsapp_bot');
+const { PDFParse } = require('pdf-parse');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const APP_TZ = process.env.APP_TIMEZONE || 'America/Argentina/Buenos_Aires';
 
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Fecha local YYYY-MM-DD consistente en Windows y servidores UTC (Railway)
@@ -1292,8 +1293,17 @@ async function crearEgreso(req, res) {
     if (!Number.isFinite(val) || val <= 0) return res.status(400).json({ error: 'Indicá un monto válido mayor a 0.' });
 
     const r = await dbRun(
-      'INSERT INTO pagos_realizados (veterinaria_id, fecha, destinatario, factura, importe, forma_pago) VALUES (?, ?, ?, ?, ?, ?)',
-      [vetId, fEgreso, desc, comp, val, mPago]
+      'INSERT INTO pagos_realizados (veterinaria_id, fecha, destinatario, factura, importe, forma_pago, archivo_nombre, archivo_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        vetId,
+        fEgreso,
+        desc,
+        comp,
+        val,
+        mPago,
+        String(b.archivo_nombre || '').slice(0, 180),
+        String(b.archivo_data || '').slice(0, 4500000)
+      ]
     );
     const obj = {
       id: r.lastID,
@@ -1302,13 +1312,169 @@ async function crearEgreso(req, res) {
       destinatario: desc,
       factura: comp,
       importe: val,
-      forma_pago: mPago
+      forma_pago: mPago,
+      archivo_nombre: String(b.archivo_nombre || '')
     };
     res.status(201).json({ id: r.lastID, egreso: obj, pago: obj });
   } catch (err) {
     res.status(500).json({ error: 'Error al registrar el egreso.' });
   }
 }
+
+// Analizar factura de proveedor (PDF digital o foto con Gemini Vision si GEMINI_API_KEY está configurada)
+app.post('/api/vet/:vetId/facturas-compra/analizar', requerirVetAcceso, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const dataUrl = String(b.archivo_data || '');
+    const nombre = String(b.archivo_nombre || 'factura').trim();
+    const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/s);
+    if (!m) {
+      return res.status(400).json({ error: 'Adjuntá un archivo PDF o imagen válido.' });
+    }
+    const mimeType = m[1].toLowerCase();
+    const base64Data = m[2];
+    const buf = Buffer.from(base64Data, 'base64');
+
+    const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    if (geminiKey) {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { inline_data: { mime_type: mimeType, data: base64Data } },
+                {
+                  text: 'Extraé de esta factura/remito de proveedor veterinario un JSON estricto con este formato: {"proveedor":"","factura_nro":"","fecha":"YYYY-MM-DD","total":0,"items":[{"nombre":"","cantidad":1,"precio_unitario":0}]}. Usá números sin símbolos para cantidades y precios. Devolvé SOLO JSON válido.'
+                }
+              ]
+            }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        }
+      );
+      if (resp.ok) {
+        const j = await resp.json();
+        const rawTxt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parsed = JSON.parse(rawTxt);
+        return res.json({ ok: true, modo: 'IA_VISION', ...parsed });
+      }
+    }
+
+    // Fallback gratuito sin IA para PDFs digitales (facturas electrónicas ARCA de proveedores)
+    if (mimeType.includes('pdf') || nombre.toLowerCase().endsWith('.pdf')) {
+      const parser = new PDFParse({ data: buf });
+      const textRes = await parser.getText();
+      const texto = String((textRes && textRes.text) || '');
+      const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+      const items = [];
+      for (const ln of lineas) {
+        // Busca líneas típicas de detalle con cantidad y precios al final (ej: "Alimento Perro 15kg 2 35000.00 70000.00")
+        const match = ln.match(/^(.{4,75}?)\s+(\d+(?:[.,]\d+)?)\s+(?:unidades|u\.|un|kg|bolsas?)?\s*\$?\s*(\d[\d.,]*)\s+(?:\d+(?:[.,]\d+)?\s+){0,2}\$?\s*(\d[\d.,]*)$/i);
+        if (match) {
+          const normNum = (s) => {
+            const clean = String(s).replace(/\./g, '').replace(',', '.');
+            return parseFloat(clean) || 0;
+          };
+          const desc = match[1].trim();
+          const cant = parseFloat(match[2].replace(',', '.')) || 1;
+          const pUnit = normNum(match[3]);
+          if (desc && pUnit > 0 && !/subtotal|total|importe|iva/i.test(desc)) {
+            items.push({ nombre: desc, cantidad: cant, precio_unitario: pUnit });
+          }
+        }
+      }
+
+      const totMatch = texto.match(/(?:Importe Total|TOTAL)\s*:?\s*\$?\s*(\d[\d.,]*)/i);
+      const total = totMatch ? (parseFloat(totMatch[1].replace(/\./g, '').replace(',', '.')) || 0) : 0;
+      const compMatch = texto.match(/Punto de Venta\s*:?\s*(\d+)\s*Comp\.?\s*Nro\s*:?\s*(\d+)/i);
+      const factura_nro = compMatch ? `${compMatch[1].padStart(5, '0')}-${compMatch[2].padStart(8, '0')}` : '';
+
+      return res.json({
+        ok: true,
+        modo: 'PDF_LOCAL',
+        proveedor: lineas[0] && !/ORIGINAL|DUPLICADO|FACTURA/i.test(lineas[0]) ? lineas[0] : '',
+        factura_nro,
+        total,
+        items,
+        aviso: items.length
+          ? `Se detectaron ${items.length} ítem(s) en el PDF. Revisalos antes de sumar al stock.`
+          : 'PDF adjuntado. No se detectaron líneas tabulares automáticas; podés cargar los ítems manualmente abajo.'
+      });
+    }
+
+    return res.json({
+      ok: true,
+      modo: 'MANUAL_IMAGEN',
+      items: [],
+      aviso: 'Foto adjuntada al egreso. Para lectura automática de fotos de papel activá GEMINI_API_KEY en Railway, o seleccioná los productos abajo para sumarlos al stock.'
+    });
+  } catch (err) {
+    console.error('Error analizando factura:', err);
+    res.status(500).json({ error: 'No se pudo analizar el archivo adjunto.' });
+  }
+});
+
+// Aplicar reposición / alta masiva de stock desde una compra/egreso
+app.post('/api/vet/:vetId/stock/aplicar-compra', requerirVetAcceso, async (req, res) => {
+  try {
+    const vetId = Number(req.params.vetId);
+    const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
+    if (!items.length) return res.status(400).json({ error: 'Agregá al menos un producto para actualizar el stock.' });
+
+    let actualizados = 0;
+    let creados = 0;
+    await dbRun('BEGIN TRANSACTION');
+    try {
+      for (const it of items) {
+        const cant = parseInt(it.cantidad || 0, 10) || 0;
+        if (!(cant > 0)) continue;
+        const pCompra = Math.max(0, Number(it.precio_compra || 0) || 0);
+        const pVenta = Math.max(0, Number(it.precio_venta || 0) || 0);
+
+        if (it.producto_id) {
+          const r = await dbRun(
+            `UPDATE productos
+             SET cantidad = cantidad + ?,
+                 precio_compra = CASE WHEN ? > 0 THEN ? ELSE precio_compra END,
+                 precio_venta = CASE WHEN ? > 0 THEN ? ELSE precio_venta END
+             WHERE id = ? AND veterinaria_id = ?`,
+            [cant, pCompra, pCompra, pVenta, pVenta, Number(it.producto_id), vetId]
+          );
+          if (r.changes > 0) actualizados++;
+        } else if (String(it.nombre_nuevo || '').trim()) {
+          await dbRun(
+            `INSERT INTO productos
+              (veterinaria_id, nombre, presentacion, categoria, marca, precio_compra, precio_venta, cantidad, stock_minimo)
+             VALUES (?, ?, '', ?, '', ?, ?, ?, ?)`,
+            [
+              vetId,
+              String(it.nombre_nuevo).trim(),
+              String(it.categoria || 'General').trim(),
+              pCompra,
+              pVenta,
+              cant,
+              parseInt(it.stock_minimo || 0, 10) || 0
+            ]
+          );
+          creados++;
+        }
+      }
+      await dbRun('COMMIT');
+    } catch (innerErr) {
+      await dbRun('ROLLBACK').catch(() => {});
+      throw innerErr;
+    }
+
+    res.json({ ok: true, actualizados, creados, mensaje: `Stock actualizado: ${actualizados} producto(s) repuestos, ${creados} nuevo(s).` });
+  } catch (err) {
+    console.error('Error aplicando compra al stock:', err);
+    res.status(500).json({ error: 'Error al aplicar la compra al stock.' });
+  }
+});
 
 app.get('/api/vet/:vetId/egresos', requerirVetAcceso, listarEgresos);
 app.post('/api/vet/:vetId/egresos', requerirVetAcceso, crearEgreso);
@@ -1709,10 +1875,16 @@ app.post('/api/vet/:vetId/productos', requerirVetAcceso, async (req, res) => {
     const nombre = String(b.nombre || '').trim();
     if (!nombre) return res.status(400).json({ error: 'Ingresá el nombre del producto.' });
 
+    const suelto = b.se_vende_suelto ? 1 : 0;
+    const kgBolsa = suelto ? Math.max(0, Number(b.kg_por_bolsa || 0) || 0) : 0;
+    const pVentaKg = suelto ? Math.max(0, Number(b.precio_venta_kg || 0) || 0) : 0;
+    const stockSuelto = suelto ? Math.max(0, Number(b.stock_suelto_kg || 0) || 0) : 0;
+
     const r = await dbRun(
       `INSERT INTO productos
-        (veterinaria_id, nombre, presentacion, categoria, marca, precio_compra, precio_venta, cantidad, stock_minimo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (veterinaria_id, nombre, presentacion, categoria, marca, precio_compra, precio_venta, cantidad, stock_minimo,
+         se_vende_suelto, kg_por_bolsa, precio_venta_kg, stock_suelto_kg)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         vetId,
         nombre,
@@ -1722,7 +1894,11 @@ app.post('/api/vet/:vetId/productos', requerirVetAcceso, async (req, res) => {
         Number(b.precio_compra || 0) || 0,
         Number(b.precio_venta || 0) || 0,
         parseInt(b.cantidad || 0, 10) || 0,
-        parseInt(b.stock_minimo || 0, 10) || 0
+        parseInt(b.stock_minimo || 0, 10) || 0,
+        suelto,
+        kgBolsa,
+        pVentaKg,
+        stockSuelto
       ]
     );
     res.status(201).json({ id: r.lastID });
@@ -1821,12 +1997,18 @@ async function actualizarProducto(req, res) {
       return res.status(400).json({ error: 'Precios inválidos.' });
     }
 
+    const suelto = b.se_vende_suelto !== undefined ? (b.se_vende_suelto ? 1 : 0) : Number(prod.se_vende_suelto || 0);
+    const kgBolsa = b.kg_por_bolsa !== undefined ? Math.max(0, Number(b.kg_por_bolsa || 0) || 0) : Number(prod.kg_por_bolsa || 0);
+    const pVentaKg = b.precio_venta_kg !== undefined ? Math.max(0, Number(b.precio_venta_kg || 0) || 0) : Number(prod.precio_venta_kg || 0);
+    const stockSuelto = b.stock_suelto_kg !== undefined ? Math.max(0, Number(b.stock_suelto_kg || 0) || 0) : Number(prod.stock_suelto_kg || 0);
+
     await dbRun(
       `UPDATE productos
        SET nombre = ?, presentacion = ?, categoria = ?, marca = ?,
-           precio_compra = ?, precio_venta = ?, cantidad = ?, stock_minimo = ?
+           precio_compra = ?, precio_venta = ?, cantidad = ?, stock_minimo = ?,
+           se_vende_suelto = ?, kg_por_bolsa = ?, precio_venta_kg = ?, stock_suelto_kg = ?
        WHERE id = ?`,
-      [nom, pres, cat, mar, pCompra, pVenta, nuevaCantidad, sMin, prodId]
+      [nom, pres, cat, mar, pCompra, pVenta, nuevaCantidad, sMin, suelto, kgBolsa, pVentaKg, stockSuelto, prodId]
     );
 
     res.json({ ok: true, id: prodId, cantidad: nuevaCantidad, precio_compra: pCompra, precio_venta: pVenta });
@@ -1834,6 +2016,40 @@ async function actualizarProducto(req, res) {
     res.status(500).json({ error: 'Error al actualizar producto.' });
   }
 }
+
+// Abrir 1 bolsa cerrada para pasar sus kilos a stock suelto (sin tocar la caja)
+app.post('/api/vet/:vetId/productos/:id/abrir-bolsa', requerirVetAcceso, async (req, res) => {
+  try {
+    const vetId = Number(req.params.vetId);
+    const prodId = Number(req.params.id);
+    const prod = await dbGet('SELECT * FROM productos WHERE id = ? AND veterinaria_id = ?', [prodId, vetId]);
+    if (!prod) return res.status(404).json({ error: 'Producto no encontrado.' });
+    if (!prod.se_vende_suelto || !(Number(prod.kg_por_bolsa || 0) > 0)) {
+      return res.status(400).json({ error: 'Configurá primero los Kg por bolsa en "Precios" para poder abrir una bolsa.' });
+    }
+
+    const kgBolsa = Number(prod.kg_por_bolsa);
+    const upd = await dbRun(
+      `UPDATE productos
+       SET cantidad = cantidad - 1,
+           stock_suelto_kg = ROUND(COALESCE(stock_suelto_kg, 0) + ?, 3)
+       WHERE id = ? AND veterinaria_id = ? AND cantidad >= 1`,
+      [kgBolsa, prodId, vetId]
+    );
+    if (upd.changes === 0) {
+      return res.status(400).json({ error: `No quedan bolsas cerradas de ${prod.nombre} para abrir.` });
+    }
+
+    const actualizado = await dbGet('SELECT * FROM productos WHERE id = ?', [prodId]);
+    res.json({
+      ok: true,
+      mensaje: `Se abrió 1 bolsa de ${prod.nombre} (+${kgBolsa} kg sueltos disponibles).`,
+      producto: actualizado
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al abrir bolsa.' });
+  }
+});
 
 app.put('/api/productos/:id', requerirVetAcceso, actualizarProducto);
 app.patch('/api/productos/:id', requerirVetAcceso, actualizarProducto);
@@ -1887,7 +2103,8 @@ app.post('/api/vet/:vetId/ventas', requerirVetAcceso, async (req, res) => {
 
     for (const it of items) {
       const pid = Number(it.producto_id);
-      const cant = parseInt(it.cantidad || 0, 10);
+      const esKg = String(it.unidad_venta || 'UNIDAD').toUpperCase() === 'KG';
+      const cant = esKg ? parseFloat(it.cantidad || 0) : parseInt(it.cantidad || 0, 10);
       if (!pid || !Number.isFinite(cant) || cant <= 0) {
         return res.status(400).json({ error: 'Seleccioná un producto y una cantidad válida.' });
       }
@@ -1935,7 +2152,10 @@ app.post('/api/vet/:vetId/ventas', requerirVetAcceso, async (req, res) => {
 
       for (const it of items) {
         const pid = Number(it.producto_id);
-        const cant = parseInt(it.cantidad, 10);
+        const esKg = String(it.unidad_venta || 'UNIDAD').toUpperCase() === 'KG';
+        const cant = esKg
+          ? Math.round((parseFloat(it.cantidad || 0) || 0) * 1000) / 1000
+          : parseInt(it.cantidad, 10);
 
         const prod = await dbGet('SELECT * FROM productos WHERE id = ? AND veterinaria_id = ?', [pid, vetId]);
         if (!prod) {
@@ -1943,32 +2163,55 @@ app.post('/api/vet/:vetId/ventas', requerirVetAcceso, async (req, res) => {
           return res.status(404).json({ error: 'Producto no encontrado.' });
         }
 
-        // Descuento atómico para evitar race condition entre ventas simultáneas
-        const upd = await dbRun(
-          'UPDATE productos SET cantidad = cantidad - ? WHERE id = ? AND veterinaria_id = ? AND cantidad >= ?',
-          [cant, prod.id, vetId, cant]
-        );
-        if (upd.changes === 0) {
-          await dbRun('ROLLBACK');
-          return res.status(400).json({ error: `Stock insuficiente para ${prod.nombre}. Disponible: ${prod.cantidad}` });
+        if (esKg) {
+          const upd = await dbRun(
+            'UPDATE productos SET stock_suelto_kg = ROUND(COALESCE(stock_suelto_kg, 0) - ?, 3) WHERE id = ? AND veterinaria_id = ? AND COALESCE(stock_suelto_kg, 0) >= ?',
+            [cant, prod.id, vetId, cant - 0.0001]
+          );
+          if (upd.changes === 0) {
+            await dbRun('ROLLBACK');
+            return res.status(400).json({
+              error: `No hay suficientes kilos sueltos de ${prod.nombre} (disponible: ${Number(prod.stock_suelto_kg || 0)} kg). Usá "Abrir bolsa" en Stock primero.`
+            });
+          }
+        } else {
+          // Descuento atómico para evitar race condition entre ventas simultáneas
+          const upd = await dbRun(
+            'UPDATE productos SET cantidad = cantidad - ? WHERE id = ? AND veterinaria_id = ? AND cantidad >= ?',
+            [cant, prod.id, vetId, cant]
+          );
+          if (upd.changes === 0) {
+            await dbRun('ROLLBACK');
+            return res.status(400).json({ error: `Stock insuficiente para ${prod.nombre}. Disponible: ${prod.cantidad}` });
+          }
         }
 
-        const precioBase = Number(prod.precio_venta || 0);
-        const costoUnit = Number(prod.precio_compra || 0);
-        const precioUnit = Math.round((precioBase * (1 - descuentoPct / 100)) * 100) / 100;
-        const subtotal = Math.round(precioUnit * cant * 100) / 100;
+        const precioBase = esKg ? Number(prod.precio_venta_kg || 0) : Number(prod.precio_venta || 0);
+        const costoUnit = esKg && Number(prod.kg_por_bolsa || 0) > 0
+          ? Math.round((Number(prod.precio_compra || 0) / Number(prod.kg_por_bolsa)) * 100) / 100
+          : Number(prod.precio_compra || 0);
+        const importeFijo = esKg && Number(it.importe_fijo || 0) > 0 && descuentoPct === 0
+          ? Math.round(Number(it.importe_fijo) * 100) / 100
+          : 0;
+        const subtotal = importeFijo > 0
+          ? importeFijo
+          : Math.round(Math.round((precioBase * (1 - descuentoPct / 100)) * 100) / 100 * cant * 100) / 100;
+        const precioUnit = importeFijo > 0
+          ? Math.round((subtotal / cant) * 100) / 100
+          : Math.round((precioBase * (1 - descuentoPct / 100)) * 100) / 100;
         totalGeneral += subtotal;
 
+        const nombreVenta = esKg ? `${prod.nombre} (Suelto ${cant} kg)` : prod.nombre;
         const ins = await dbRun(
           `INSERT INTO ventas
-            (veterinaria_id, fecha, cliente_nombre, cliente_telefono, producto_id, producto_nombre, cantidad, precio_unitario, costo_unitario, total, forma_pago)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [vetId, fechaVenta, clienteNombre, clienteTel, prod.id, prod.nombre, cant, precioUnit, costoUnit, subtotal, pago]
+            (veterinaria_id, fecha, cliente_nombre, cliente_telefono, producto_id, producto_nombre, cantidad, precio_unitario, costo_unitario, total, forma_pago, unidad_venta)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [vetId, fechaVenta, clienteNombre, clienteTel, prod.id, nombreVenta, cant, precioUnit, costoUnit, subtotal, pago, esKg ? 'KG' : 'UNIDAD']
         );
-        ventasRegistradas.push({ id: ins.lastID, producto: prod.nombre, cantidad: cant, total: subtotal });
+        ventasRegistradas.push({ id: ins.lastID, producto: nombreVenta, cantidad: cant, total: subtotal });
         itemsComprobante.push({
           producto_id: prod.id,
-          nombre: prod.nombre + (prod.presentacion ? ` (${prod.presentacion})` : ''),
+          nombre: esKg ? `${prod.nombre} (Suelto x kg)` : prod.nombre + (prod.presentacion ? ` (${prod.presentacion})` : ''),
           cantidad: cant,
           precio_unitario: precioUnit,
           subtotal
@@ -1979,7 +2222,7 @@ app.post('/api/vet/:vetId/ventas', requerirVetAcceso, async (req, res) => {
             `INSERT INTO cuenta_corriente
               (veterinaria_id, cliente_id, fecha, cliente_nombre, cliente_telefono, tipo_movimiento, concepto, monto)
              VALUES (?, ?, ?, ?, ?, 'CARGO_PRODUCTO', ?, ?)`,
-            [vetId, cliObj ? cliObj.id : null, fechaVenta, clienteNombre, clienteTel, `${cant}x ${prod.nombre}`, subtotal]
+            [vetId, cliObj ? cliObj.id : null, fechaVenta, clienteNombre, clienteTel, `${cant}${esKg ? 'kg' : 'x'} ${prod.nombre}`, subtotal]
           );
         }
       }

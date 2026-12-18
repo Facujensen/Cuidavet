@@ -394,6 +394,13 @@ async function initDb() {
   await ensureColumn('turnos', 'recordatorio_error', "TEXT DEFAULT ''");
   await ensureColumn('historia_clinica', 'comprobante_id', 'INTEGER');
   await ensureColumn('cuenta_corriente', 'comprobante_id', 'INTEGER');
+  await ensureColumn('productos', 'se_vende_suelto', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn('productos', 'kg_por_bolsa', 'REAL NOT NULL DEFAULT 0');
+  await ensureColumn('productos', 'precio_venta_kg', 'REAL NOT NULL DEFAULT 0');
+  await ensureColumn('productos', 'stock_suelto_kg', 'REAL NOT NULL DEFAULT 0');
+  await ensureColumn('ventas', 'unidad_venta', "TEXT DEFAULT 'UNIDAD'");
+  await ensureColumn('pagos_realizados', 'archivo_nombre', "TEXT DEFAULT ''");
+  await ensureColumn('pagos_realizados', 'archivo_data', "TEXT DEFAULT ''");
 
   // Índices útiles para rendimiento por veterinaria/fecha
   await dbRun('CREATE INDEX IF NOT EXISTS idx_ventas_vet_fecha ON ventas(veterinaria_id, fecha)');
