@@ -33,7 +33,7 @@ const {
   enviarMensajeWhatsApp,
   procesarRecordatoriosPendientes
 } = require('./whatsapp_bot');
-const { PDFParse } = require('pdf-parse');
+// pdf-parse se carga bajo demanda en la ruta de análisis de facturas PDF
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1365,6 +1365,7 @@ app.post('/api/vet/:vetId/facturas-compra/analizar', requerirVetAcceso, async (r
 
     // Fallback gratuito sin IA para PDFs digitales (facturas electrónicas ARCA de proveedores)
     if (mimeType.includes('pdf') || nombre.toLowerCase().endsWith('.pdf')) {
+      const { PDFParse } = require('pdf-parse');
       const parser = new PDFParse({ data: buf });
       const textRes = await parser.getText();
       const texto = String((textRes && textRes.text) || '');
