@@ -10,12 +10,12 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #eef3f2; color: #1e293b; }
-    .topbar { background: linear-gradient(90deg, #0f766e, #0d9488); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(15,23,42,0.12); }
+    .topbar { background: linear-gradient(90deg, #0b3954, #165b8a); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(15,23,42,0.14); }
     .brand-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .brand-logo { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
     .brand { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.3px; }
     .vet-tag { font-size: 0.9rem; background: rgba(255,255,255,0.18); padding: 3px 10px; border-radius: 999px; font-weight: 600; }
-    .vet-loc { font-size: 0.8rem; color: #ccfbf1; font-weight: 600; }
+    .vet-loc { font-size: 0.8rem; color: #bae6fd; font-weight: 600; }
     .navwrap { background: #ffffff; border-bottom: 1px solid #cbd5e1; padding: 8px 24px; display: flex; gap: 6px; flex-wrap: wrap; }
     .tab { border: none; background: transparent; color: #475569; padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 0.92rem; cursor: pointer; transition: all 0.15s; }
     .tab:hover { background: #f1f5f9; color: #0f172a; }
@@ -84,8 +84,8 @@
     .cv-pos-comprobante-box { background: #f6faf8; border: 1px solid #d5e4dd; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
     .cv-pos-comprobante-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #1f5c46; margin-bottom: 6px; }
     .topbar-actions { display: flex; align-items: center; gap: 10px; }
-    .btn-soporte { background: #ffffff; color: #0f766e; font-weight: 800; letter-spacing: 0.3px; }
-    .btn-soporte:hover { background: #f0fdfa; }
+    .btn-soporte { background: #ffffff; color: #0b3954; font-weight: 800; letter-spacing: 0.3px; }
+    .btn-soporte:hover { background: #f0f9ff; }
 
     /* Modales */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.52); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
@@ -297,11 +297,26 @@
               <select id="vProd"><option value="">Seleccionar producto...</option></select>
             </div>
           </div>
-          <div class="field"><label>Cantidad</label><input type="number" id="vCant" min="1" value="1" /></div>
+          <div class="field"><label>Cantidad</label><input type="number" id="vCant" min="0.001" step="any" value="1" /></div>
           <div class="field"><label>Cliente</label><input id="vCli" placeholder="Consumidor final" /></div>
           <div class="field"><label>Teléfono</label><input id="vTel" placeholder="Opcional" /></div>
           <div class="field"><label>Medio de pago</label><select id="vMedio"><option value="EFECTIVO">EFECTIVO</option><option value="TRANSFERENCIA">TRANSFERENCIA</option><option value="CUENTA_CORRIENTE">CUENTA_CORRIENTE</option></select></div>
           <div class="field"><button type="button" class="btn" id="btnAddCart">Agregar</button></div>
+        </div>
+
+        <div id="boxModoSueltoPOS" style="display:none;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:9px 12px;margin-bottom:10px;align-items:center;gap:12px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:0.84rem;color:#0f766e">Formato de venta:</strong>
+            <select id="vUnidad" style="padding:6px 10px;border:1px solid #5eead4;border-radius:8px;background:#fff;font-weight:700;color:#0f172a">
+              <option value="UNIDAD">Bolsa cerrada</option>
+              <option value="KG">Suelto (Kg)</option>
+            </select>
+            <span id="lblUnidadCant" style="font-size:0.83rem;color:#0f766e;font-weight:700"></span>
+          </div>
+          <div id="boxMontoSuelto" style="display:none;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap">
+            <label for="vMontoKg" style="font-size:0.83rem;font-weight:700;color:#0f172a">O vendé por importe ($):</label>
+            <input type="number" id="vMontoKg" min="1" step="any" placeholder="Ej: 5000" style="width:120px;padding:6px 10px;border:1px solid #0d9488;border-radius:8px;background:#fff;font-weight:700" />
+          </div>
         </div>
 
         <div class="cv-pos-layout">
@@ -365,6 +380,16 @@
           <div class="field"><label>Venta ($)</label><input type="number" step="0.01" min="0" name="precio_venta" value="0" /></div>
           <div class="field"><label>Stock inicial</label><input type="number" min="0" name="cantidad" value="0" /></div>
           <div class="field"><label>Stock mínimo</label><input type="number" min="0" name="stock_minimo" value="0" /></div>
+          <div class="field" style="align-self:end">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;color:#0f766e;margin-bottom:8px;white-space:nowrap">
+              <input type="checkbox" id="chkSueltoNuevo" style="width:auto" />
+              Venta suelta (Kg)
+            </label>
+          </div>
+          <div id="boxSueltoNuevo" style="display:none;grid-column:1 / -1;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+            <div class="field"><label>Kg por bolsa *</label><input type="number" step="0.1" min="0.1" id="nKgBolsa" placeholder="Ej. 15 o 20" /></div>
+            <div class="field"><label>Precio venta por Kg ($) *</label><input type="number" step="0.01" min="0" id="nPrecioKg" placeholder="Ej. 3600" /></div>
+          </div>
           <div class="field" style="align-self:end"><button type="submit" class="btn">Guardar producto</button></div>
         </form>
         <div id="msgProd" class="msg-line"></div>
@@ -386,11 +411,15 @@
           <input type="file" id="cvInputExcelFile" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
         </div>
 
-        <div class="tbl-wrap">
+        <div class="tbl-wrap" id="wrapTablaStock">
           <table>
-            <thead><tr><th>PRODUCTO</th><th>COMPRA</th><th>VENTA</th><th>STOCK</th><th>MÍN.</th><th>ACCIONES</th></tr></thead>
+            <thead style="position:sticky;top:0;background:#f8fafc;z-index:1"><tr><th>PRODUCTO</th><th>COMPRA</th><th>VENTA</th><th>STOCK</th><th>MÍN.</th><th>ACCIONES</th></tr></thead>
             <tbody id="tbStock"><tr><td colspan="6">Cargando...</td></tr></tbody>
           </table>
+        </div>
+        <div id="barStockVerTodo" style="display:none;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid #e2e8f0">
+          <span id="txtStockMostrando" style="font-size:13px;color:#64748b"></span>
+          <button type="button" id="btnToggleStockTodos" class="btn btn-sec btn-sm"></button>
         </div>
       </div>
     </section>
@@ -548,7 +577,14 @@
           <div class="field"><label>N° comprobante</label><input type="text" id="egrNroComp" placeholder="Ej: 0001-00001234" /></div>
           <div class="field"><label>Monto *</label><input type="number" step="0.01" min="0.01" id="egrMonto" placeholder="0.00" required /></div>
           <div class="field"><label>Medio de pago</label><select id="egrMedio"><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option></select></div>
-          <div class="field" style="align-self:end"><button type="submit" class="btn btn-del">Guardar egreso</button></div>
+          <div class="field" style="grid-column:span 2">
+            <label>Adjuntar factura de compra (PDF o Foto, opcional)</label>
+            <input type="file" id="egrArchivo" accept=".pdf,image/*" />
+          </div>
+          <div class="field" style="align-self:end;display:flex;gap:8px;flex-wrap:wrap;grid-column:span 2">
+            <button type="submit" class="btn btn-del">Guardar egreso</button>
+            <button type="button" class="btn" id="btnAnalizarFactura" style="background:#0284c7">Leer factura / Cargar al Stock</button>
+          </div>
         </form>
         <div id="msgEgresoModulo" class="msg-line"></div>
       </div>
@@ -793,6 +829,39 @@
           <a href="https://wa.me/5493775493128" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none">WhatsApp</a>
           <button type="button" class="btn btn-sec btn-sm" id="btnOkSoporte">Cerrar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CARGAR STOCK DESDE FACTURA DE COMPRA -->
+  <div class="modal-backdrop" id="modalCompraStock" aria-hidden="true">
+    <div class="modal-box wide" role="dialog" aria-modal="true" style="max-width:920px">
+      <div class="modal-head">
+        <h3>Cargar / Reponer Stock desde Factura</h3>
+        <button type="button" class="btn btn-sec btn-sm" id="btnCerrarCompraStock">Cerrar</button>
+      </div>
+      <div class="sub-strip" id="msgCompraInfo">Revisá los productos, cantidades y precios antes de sumar al stock.</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <label style="font-size:12.5px;font-weight:700">Ganancia rápida (%):</label>
+        <input type="number" id="cmpGanPct" value="35" step="1" style="width:76px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px" />
+        <select id="cmpRed" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px">
+          <option value="none">Sin redondeo</option>
+          <option value="10">Redondeo +$10</option>
+          <option value="50">Redondeo +$50</option>
+          <option value="100" selected>Redondeo +$100</option>
+        </select>
+        <button type="button" class="btn btn-sec btn-sm" id="btnAplicarGanCompra">Aplicar ganancia a todos</button>
+        <button type="button" class="btn btn-sm" id="btnAddFilaCompra" style="margin-left:auto">+ Agregar ítem</button>
+      </div>
+      <div class="tbl-wrap" style="max-height:320px;overflow:auto;margin-bottom:12px">
+        <table>
+          <thead><tr><th>PRODUCTO EN CATÁLOGO / NUEVO</th><th>CANT.</th><th>COMPRA ($)</th><th>VENTA ($)</th><th></th></tr></thead>
+          <tbody id="tbCompraItems"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap">
+        <span id="msgCompraStock" class="msg-line" style="margin:0;margin-right:auto"></span>
+        <button type="button" class="btn" id="btnConfirmarCompraStock">Sumar todo al Stock</button>
       </div>
     </div>
   </div>

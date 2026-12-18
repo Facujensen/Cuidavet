@@ -693,11 +693,21 @@
     return `<span class="badge badge-teal">${esc(c)}</span>`;
   }
 
+  function redondearPositivo(val, modo) {
+    if (!val || val <= 0) return 0;
+    const step = modo === '10' ? 10 : modo === '50' ? 50 : modo === '100' ? 100 : 0;
+    if (step > 0) {
+      return Math.ceil((val - 1e-9) / step) * step;
+    }
+    return Math.round(val * 100) / 100;
+  }
+
   function pintarSelectVenta(lista) {
     const sel = document.getElementById('vProd');
     const valorPrevio = sel.value;
     if (!lista.length) {
       sel.innerHTML = "<option value=''>Sin productos disponibles</option>";
+      actualizarSelectorUnidadPOS();
       return;
     }
     sel.innerHTML =
@@ -705,11 +715,55 @@
       lista
         .map((p) => {
           const pres = p.presentacion ? ` (${p.presentacion})` : '';
-          return `<option value="${esc(p.id)}" data-precio="${Number(p.precio_venta || 0)}">${esc(p.nombre)}${esc(pres)} — ${fmtPesos(p.precio_venta)} (Stock: ${esc(p.cantidad)})</option>`;
+          const sueltoTag = p.se_vende_suelto ? ` | Suelto: ${fmtPesos(p.precio_venta_kg || 0)}/kg (${Number(p.stock_suelto_kg || 0)} kg)` : '';
+          return `<option value="${esc(p.id)}" data-precio="${Number(p.precio_venta || 0)}">${esc(p.nombre)}${esc(pres)} — ${fmtPesos(p.precio_venta)} (Stock: ${esc(p.cantidad)})${esc(sueltoTag)}</option>`;
         })
         .join('');
     if (valorPrevio && lista.some((p) => String(p.id) === String(valorPrevio))) {
       sel.value = valorPrevio;
+    }
+    actualizarSelectorUnidadPOS();
+  }
+
+  function actualizarSelectorUnidadPOS() {
+    const pid = Number(document.getElementById('vProd')?.value || 0);
+    const pObj = prodsCache.find((x) => Number(x.id) === pid);
+    const box = document.getElementById('boxModoSueltoPOS');
+    const boxMonto = document.getElementById('boxMontoSuelto');
+    const selUnidad = document.getElementById('vUnidad');
+    const inpCant = document.getElementById('vCant');
+    const inpMontoKg = document.getElementById('vMontoKg');
+    const lbl = document.getElementById('lblUnidadCant');
+    if (!selUnidad || !inpCant || !box) return;
+
+    if (pObj && pObj.se_vende_suelto) {
+      box.style.display = 'flex';
+      selUnidad.options[0].textContent = `Bolsa cerrada (${fmtPesos(pObj.precio_venta || 0)})`;
+      selUnidad.options[1].textContent = `Suelto por Kg (${fmtPesos(pObj.precio_venta_kg || 0)}/kg)`;
+      const esKg = selUnidad.value === 'KG';
+      inpCant.step = esKg ? 'any' : '1';
+      inpCant.min = esKg ? '0.001' : '1';
+      if (boxMonto) boxMonto.style.display = esKg ? 'flex' : 'none';
+      if (inpMontoKg) {
+        if (esKg) {
+          const pk = Number(pObj.precio_venta_kg || 0);
+          const kg = parseFloat(inpCant.value || '0') || 0;
+          if (pk > 0 && kg > 0 && !inpMontoKg.matches(':focus')) {
+            inpMontoKg.value = Math.round(kg * pk);
+          }
+        } else {
+          inpMontoKg.value = '';
+        }
+      }
+      if (lbl) lbl.textContent = esKg ? `Disponible suelto: ${Number(pObj.stock_suelto_kg || 0)} kg` : `Disponible: ${Number(pObj.cantidad || 0)} bolsa(s)`;
+    } else {
+      box.style.display = 'none';
+      selUnidad.value = 'UNIDAD';
+      if (boxMonto) boxMonto.style.display = 'none';
+      if (inpMontoKg) inpMontoKg.value = '';
+      inpCant.step = '1';
+      inpCant.min = '1';
+      if (lbl) lbl.textContent = '';
     }
   }
 
@@ -787,31 +841,89 @@
     };
   }
 
-  function renderTablaStock(lista) {
+  let stockVerTodos = false;
+
+  function renderTablaStock(lista, { sinLimite = false } = {}) {
     const tb = document.getElementById('tbStock');
-    if (!lista.length) {
+    const wrap = document.getElementById('wrapTablaStock');
+    const bar = document.getElementById('barStockVerTodo');
+    const txtMostrando = document.getElementById('txtStockMostrando');
+    const btnToggle = document.getElementById('btnToggleStockTodos');
+
+    const ordenada = [...(lista || [])].sort((a, b) =>
+      String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' })
+    );
+
+    if (!ordenada.length) {
       tb.innerHTML = "<tr><td colspan='6'>Sin productos para mostrar.</td></tr>";
+      if (wrap) {
+        wrap.style.maxHeight = '';
+        wrap.style.overflowY = '';
+      }
+      if (bar) bar.style.display = 'none';
       return;
     }
-    tb.innerHTML = lista
+
+    const superaLimite = ordenada.length > 15;
+    const mostrarTodos = sinLimite || stockVerTodos || !superaLimite;
+    const visibles = mostrarTodos ? ordenada : ordenada.slice(0, 15);
+
+    if (wrap) {
+      if (!sinLimite && stockVerTodos && superaLimite) {
+        wrap.style.maxHeight = '520px';
+        wrap.style.overflowY = 'auto';
+      } else {
+        wrap.style.maxHeight = '';
+        wrap.style.overflowY = '';
+      }
+    }
+
+    if (bar && txtMostrando && btnToggle) {
+      if (!sinLimite && superaLimite) {
+        bar.style.display = 'flex';
+        txtMostrando.textContent = stockVerTodos
+          ? `Mostrando los ${ordenada.length} productos ordenados alfabéticamente (deslizá para ver más).`
+          : `Mostrando los primeros 15 de ${ordenada.length} productos (ordenados A-Z).`;
+        btnToggle.textContent = stockVerTodos ? 'Mostrar solo 15' : `Ver todos (${ordenada.length})`;
+        btnToggle.onclick = () => {
+          stockVerTodos = !stockVerTodos;
+          filtrarStock();
+        };
+      } else {
+        bar.style.display = 'none';
+      }
+    }
+
+    tb.innerHTML = visibles
       .map((pr) => {
         const meta = [pr.presentacion, pr.marca, pr.categoria].filter(Boolean).join(' · ');
         const cant = Number(pr.cantidad || 0);
         const min = Number(pr.stock_minimo || 0);
         const alerta = min > 0 && cant <= min ? ' style="background:#fff5f5"' : '';
+        const esSuelto = Boolean(pr.se_vende_suelto);
+        const sueltoMeta = esSuelto && Number(pr.precio_venta_kg || 0) > 0
+          ? `${meta ? ' · ' : ''}Suelto ${fmtPesos(pr.precio_venta_kg)}/kg`
+          : '';
+        const sueltoStock = esSuelto
+          ? ` <span class="badge badge-slate" style="margin-left:3px">${Number(pr.stock_suelto_kg || 0)} kg</span>`
+          : '';
+        const btnAbrirBolsa = esSuelto && Number(pr.kg_por_bolsa || 0) > 0
+          ? `<button type="button" class="btn btn-sm" style="background:#0284c7;padding:5px 9px" data-abrir-bolsa="${esc(pr.id)}" title="Abrir 1 bolsa (+${Number(pr.kg_por_bolsa)} kg sueltos)">Abrir</button>`
+          : '';
         return `<tr${alerta}>
-          <td><strong>${esc(pr.nombre)}</strong>${meta ? `<br><small style="color:#64748b">${esc(meta)}</small>` : ''}</td>
+          <td><strong>${esc(pr.nombre)}</strong>${(meta || sueltoMeta) ? `<br><small style="color:#64748b">${esc(meta)}<span style="color:#0f766e;font-weight:600">${esc(sueltoMeta)}</span></small>` : ''}</td>
           <td>${fmtPesos(pr.precio_compra || 0)}</td>
           <td>${fmtPesos(pr.precio_venta || 0)}</td>
-          <td>${badgeStock(cant, min)}</td>
+          <td style="white-space:nowrap">${badgeStock(cant, min)}${sueltoStock}</td>
           <td>${esc(min)}</td>
           <td>
-            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
-              <input type="number" min="1" step="1" placeholder="Cant." data-rep-cant="${esc(pr.id)}" style="width:66px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px" />
-              <button type="button" class="btn btn-sm" data-rep-bulk="${esc(pr.id)}">Reponer</button>
-              <button type="button" class="btn btn-sec btn-sm" data-rep="${esc(pr.id)}">+1</button>
-              <button type="button" class="btn btn-sec btn-sm" data-ep="${esc(pr.id)}">Precios</button>
-              <button type="button" class="btn btn-del btn-sm" data-del-prod="${esc(pr.id)}">Borrar</button>
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:nowrap">
+              <input type="number" min="1" step="1" placeholder="Cant." data-rep-cant="${esc(pr.id)}" style="width:54px;padding:4px 5px;border:1px solid #cbd5e1;border-radius:6px" />
+              <button type="button" class="btn btn-sm" style="padding:5px 9px" data-rep-bulk="${esc(pr.id)}">Reponer</button>
+              <button type="button" class="btn btn-sec btn-sm" style="padding:5px 8px" data-rep="${esc(pr.id)}">+1</button>
+              ${btnAbrirBolsa}
+              <button type="button" class="btn btn-sec btn-sm" style="padding:5px 9px" data-ep="${esc(pr.id)}">Precios</button>
+              <button type="button" class="btn btn-del btn-sm" style="padding:5px 9px" data-del-prod="${esc(pr.id)}">Borrar</button>
             </div>
           </td>
         </tr>`;
@@ -826,7 +938,7 @@
       : prodsCache.filter((p) =>
           `${p.nombre || ''} ${p.presentacion || ''} ${p.categoria || ''} ${p.marca || ''}`.toLowerCase().includes(q)
         );
-    renderTablaStock(lista);
+    renderTablaStock(lista, { sinLimite: Boolean(q) });
   }
 
   async function cargarStock() {
@@ -890,19 +1002,40 @@
     actualizarVisorPOS();
   }
 
+  let ultimoModoSuelto = 'KG'; // 'KG' | 'MONTO'
+
   function agregarAlCarrito() {
     const pid = Number(document.getElementById('vProd').value);
-    const cant = Math.max(1, parseInt(document.getElementById('vCant').value || '1', 10) || 1);
     const pObj = prodsCache.find((x) => Number(x.id) === pid);
     if (!pObj) return;
-    const ex = cart.find((x) => Number(x.producto_id) === pid);
-    if (ex) ex.cantidad += cant;
-    else {
+    const selUnidad = document.getElementById('vUnidad');
+    const unidad = pObj.se_vende_suelto && selUnidad && selUnidad.value === 'KG' ? 'KG' : 'UNIDAD';
+    const rawCant = parseFloat(document.getElementById('vCant').value || '1');
+    const montoFijo = unidad === 'KG' && ultimoModoSuelto === 'MONTO'
+      ? Number(document.getElementById('vMontoKg')?.value || 0)
+      : 0;
+
+    const cant = unidad === 'KG'
+      ? Math.max(0.001, Math.round((rawCant || 1) * 1000) / 1000)
+      : Math.max(1, parseInt(rawCant || 1, 10) || 1);
+
+    const precioKg = Number(pObj.precio_venta_kg || 0);
+    const precioUnit = unidad === 'KG'
+      ? (montoFijo > 0 ? Math.round((montoFijo / cant) * 100) / 100 : precioKg)
+      : Number(pObj.precio_venta || 0);
+
+    const ex = !montoFijo ? cart.find((x) => Number(x.producto_id) === pid && (x.unidad_venta || 'UNIDAD') === unidad && !x.importe_fijo) : null;
+    if (ex) {
+      ex.cantidad = Math.round((ex.cantidad + cant) * 1000) / 1000;
+    } else {
+      const pres = pObj.presentacion ? ` (${pObj.presentacion})` : '';
       cart.push({
         producto_id: pObj.id,
-        nombre: pObj.nombre + (pObj.presentacion ? ` (${pObj.presentacion})` : ''),
+        nombre: unidad === 'KG' ? `${pObj.nombre} (Suelto x kg)` : `${pObj.nombre}${pres}`,
         cantidad: cant,
-        precio_unitario: Number(pObj.precio_venta || 0)
+        unidad_venta: unidad,
+        precio_unitario: precioUnit,
+        importe_fijo: montoFijo > 0 ? montoFijo : 0
       });
     }
     pintarCarrito();
@@ -1094,7 +1227,12 @@
 
     const snap = cart.map((x) => Object.assign({}, x));
     const payloadVenta = {
-      items: snap.map((x) => ({ producto_id: x.producto_id, cantidad: x.cantidad })),
+      items: snap.map((x) => ({
+        producto_id: x.producto_id,
+        cantidad: x.cantidad,
+        unidad_venta: x.unidad_venta || 'UNIDAD',
+        importe_fijo: x.importe_fijo || 0
+      })),
       forma_pago: medio,
       cliente_nombre: cli,
       cliente_telefono: tel,
@@ -1198,19 +1336,11 @@
     const inpPorc = document.getElementById('cvPorcGan');
     const selRed = document.getElementById('cvModoRed');
 
-    function redondear(val, modo) {
-      if (!val || val <= 0) return 0;
-      if (modo === '10') return Math.round(val / 10) * 10;
-      if (modo === '50') return Math.round(val / 50) * 50;
-      if (modo === '100') return Math.round(val / 100) * 100;
-      return Math.round(val * 100) / 100;
-    }
-
     function recalcularVenta() {
       const compra = parseFloat(inpCompra.value) || 0;
       const porc = parseFloat(inpPorc.value) || 0;
       if (compra <= 0) return;
-      inpVenta.value = redondear(compra * (1 + porc / 100), selRed.value);
+      inpVenta.value = redondearPositivo(compra * (1 + porc / 100), selRed.value);
     }
 
     function recalcularPorc() {
@@ -1228,6 +1358,35 @@
   })();
 
   // Eventos POS y Stock
+  document.getElementById('vProd').addEventListener('change', actualizarSelectorUnidadPOS);
+  document.getElementById('vUnidad')?.addEventListener('change', actualizarSelectorUnidadPOS);
+  document.getElementById('vCant')?.addEventListener('input', () => {
+    ultimoModoSuelto = 'KG';
+    const pid = Number(document.getElementById('vProd')?.value || 0);
+    const pObj = prodsCache.find((x) => Number(x.id) === pid);
+    const inpMonto = document.getElementById('vMontoKg');
+    if (pObj && pObj.se_vende_suelto && document.getElementById('vUnidad')?.value === 'KG' && inpMonto) {
+      const kg = parseFloat(document.getElementById('vCant').value || '0') || 0;
+      const pk = Number(pObj.precio_venta_kg || 0);
+      inpMonto.value = kg > 0 && pk > 0 ? Math.round(kg * pk) : '';
+    }
+  });
+  document.getElementById('vMontoKg')?.addEventListener('input', () => {
+    ultimoModoSuelto = 'MONTO';
+    const pid = Number(document.getElementById('vProd')?.value || 0);
+    const pObj = prodsCache.find((x) => Number(x.id) === pid);
+    if (!pObj) return;
+    const pk = Number(pObj.precio_venta_kg || 0);
+    const monto = parseFloat(document.getElementById('vMontoKg').value || '0') || 0;
+    if (pk > 0 && monto > 0) {
+      document.getElementById('vCant').value = (Math.round((monto / pk) * 1000) / 1000).toString();
+    }
+  });
+  document.getElementById('chkSueltoNuevo')?.addEventListener('change', (e) => {
+    const box = document.getElementById('boxSueltoNuevo');
+    if (box) box.style.display = e.target.checked ? 'grid' : 'none';
+  });
+
   document.getElementById('cvBuscadorVentaProd').addEventListener('input', (e) => {
     const q = (e.target.value || '').trim().toLowerCase();
     const filtrados = !q
@@ -1238,6 +1397,7 @@
     pintarSelectVenta(filtrados);
     if (q && filtrados.length) {
       document.getElementById('vProd').value = String(filtrados[0].id);
+      actualizarSelectorUnidadPOS();
     }
   });
 
@@ -1269,6 +1429,7 @@
     e.preventDefault();
     setMsg('msgProd', '');
     const fd = new FormData(e.target);
+    const esSuelto = Boolean(document.getElementById('chkSueltoNuevo')?.checked);
     const payload = {
       nombre: String(fd.get('nombre') || '').trim(),
       presentacion: String(fd.get('presentacion') || '').trim(),
@@ -1277,7 +1438,10 @@
       precio_compra: Number(fd.get('precio_compra') || 0),
       precio_venta: Number(fd.get('precio_venta') || 0),
       cantidad: parseInt(fd.get('cantidad') || '0', 10) || 0,
-      stock_minimo: parseInt(fd.get('stock_minimo') || '0', 10) || 0
+      stock_minimo: parseInt(fd.get('stock_minimo') || '0', 10) || 0,
+      se_vende_suelto: esSuelto ? 1 : 0,
+      kg_por_bolsa: esSuelto ? Number(document.getElementById('nKgBolsa')?.value || 0) : 0,
+      precio_venta_kg: esSuelto ? Number(document.getElementById('nPrecioKg')?.value || 0) : 0
     };
 
     const r = await apiFetch(`/api/vet/${getVetId()}/productos`, {
@@ -1292,6 +1456,8 @@
     setMsg('msgProd', 'Producto guardado en el catálogo.');
     e.target.reset();
     document.getElementById('cvPorcGan').value = '0';
+    const boxS = document.getElementById('boxSueltoNuevo');
+    if (boxS) boxS.style.display = 'none';
     await cargarStock();
   });
 
@@ -1373,47 +1539,113 @@
   function abrirModalEditarPrecios(prod) {
     const old = document.getElementById('cvModP');
     if (old) old.remove();
+    const pC = Number(prod.precio_compra || 0);
+    const pV = Number(prod.precio_venta || 0);
+    const ganIni = pC > 0 ? Math.round(((pV / pC) - 1) * 1000) / 10 : 0;
+    const esSuelto = Boolean(prod.se_vende_suelto);
+
     const ov = document.createElement('div');
     ov.id = 'cvModP';
     ov.className = 'modal-backdrop open';
     ov.innerHTML = `
-      <div class="modal-box" style="max-width:400px">
+      <div class="modal-box" style="max-width:460px">
         <div class="modal-head">
           <h3>Modificar precios</h3>
           <button type="button" id="cvCP" class="btn btn-sec btn-sm">Cancelar</button>
         </div>
         <div style="margin-bottom:12px"><b>${esc(prod.nombre)}</b></div>
-        <div class="field" style="margin-bottom:10px">
-          <label>Precio de compra ($)</label>
-          <input id="cvPC" type="number" step="0.01" min="0" value="${Number(prod.precio_compra || 0)}" />
+        <div class="form-grid" style="margin-bottom:10px">
+          <div class="field">
+            <label>Precio de compra ($)</label>
+            <input id="cvPC" type="number" step="0.01" min="0" value="${pC}" />
+          </div>
+          <div class="field">
+            <label>Ganancia (%)</label>
+            <input id="cvPGan" type="number" step="0.1" value="${ganIni}" />
+          </div>
+          <div class="field">
+            <label>Redondeo (siempre hacia arriba)</label>
+            <select id="cvPRed">
+              <option value="none">Sin redondeo</option>
+              <option value="10">A $10 (+)</option>
+              <option value="50">A $50 (+)</option>
+              <option value="100" selected>A $100 (+)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Precio de venta ($)</label>
+            <input id="cvPV" type="number" step="0.01" min="0" value="${pV}" />
+          </div>
+          <div class="field">
+            <label>Stock mínimo</label>
+            <input id="cvPM" type="number" min="0" value="${Number(prod.stock_minimo || 0)}" />
+          </div>
         </div>
-        <div class="field" style="margin-bottom:10px">
-          <label>Precio de venta ($)</label>
-          <input id="cvPV" type="number" step="0.01" min="0" value="${Number(prod.precio_venta || 0)}" />
+
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;color:#0f766e;margin-bottom:8px;font-size:0.9rem">
+          <input type="checkbox" id="cvPSuelto" ${esSuelto ? 'checked' : ''} style="width:auto" />
+          También se vende suelto (por Kg)
+        </label>
+        <div id="cvBoxPSuelto" class="form-grid" style="display:${esSuelto ? 'grid' : 'none'};background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:10px;margin-bottom:10px">
+          <div class="field"><label>Kg por bolsa</label><input id="cvPKg" type="number" step="0.1" min="0" value="${Number(prod.kg_por_bolsa || 0)}" /></div>
+          <div class="field"><label>Precio / Kg ($)</label><input id="cvPVKg" type="number" step="0.01" min="0" value="${Number(prod.precio_venta_kg || 0)}" /></div>
+          <div class="field"><label>Stock suelto actual (Kg)</label><input id="cvPSKg" type="number" step="0.05" min="0" value="${Number(prod.stock_suelto_kg || 0)}" /></div>
         </div>
-        <div class="field" style="margin-bottom:10px">
-          <label>Stock mínimo</label>
-          <input id="cvPM" type="number" min="0" value="${Number(prod.stock_minimo || 0)}" />
-        </div>
+
         <div id="cvMP" class="msg-line err"></div>
         <div style="text-align:right">
           <button type="button" id="cvSP" class="btn">Guardar cambios</button>
         </div>
       </div>`;
     document.body.appendChild(ov);
+
+    const inpC = document.getElementById('cvPC');
+    const inpG = document.getElementById('cvPGan');
+    const selR = document.getElementById('cvPRed');
+    const inpV = document.getElementById('cvPV');
+
+    function recalcDesdeGanancia() {
+      const cVal = parseFloat(inpC.value) || 0;
+      const gVal = parseFloat(inpG.value) || 0;
+      if (cVal <= 0) return;
+      inpV.value = redondearPositivo(cVal * (1 + gVal / 100), selR.value);
+    }
+    function recalcDesdeVenta() {
+      const cVal = parseFloat(inpC.value) || 0;
+      const vVal = parseFloat(inpV.value) || 0;
+      if (cVal > 0 && vVal >= 0) inpG.value = Math.round(((vVal / cVal) - 1) * 1000) / 10;
+    }
+
+    inpC.addEventListener('input', recalcDesdeGanancia);
+    inpG.addEventListener('input', recalcDesdeGanancia);
+    selR.addEventListener('change', recalcDesdeGanancia);
+    inpV.addEventListener('input', recalcDesdeVenta);
+    document.getElementById('cvPSuelto').addEventListener('change', (e) => {
+      document.getElementById('cvBoxPSuelto').style.display = e.target.checked ? 'grid' : 'none';
+    });
+
     document.getElementById('cvCP').onclick = () => ov.remove();
     ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
     document.getElementById('cvSP').onclick = async () => {
-      const c = Number(document.getElementById('cvPC').value);
-      const v = Number(document.getElementById('cvPV').value);
+      const c = Number(inpC.value);
+      const v = Number(inpV.value);
       const m = parseInt(document.getElementById('cvPM').value || '0', 10) || 0;
+      const sOn = document.getElementById('cvPSuelto').checked;
       if (!Number.isFinite(c) || c < 0 || !Number.isFinite(v) || v < 0) {
         document.getElementById('cvMP').textContent = 'Montos inválidos.';
         return;
       }
       const r = await apiFetch(`/api/productos/${encodeURIComponent(prod.id)}`, {
         method: 'PUT',
-        body: JSON.stringify({ precio_compra: c, precio_venta: v, stock_minimo: m })
+        body: JSON.stringify({
+          precio_compra: c,
+          precio_venta: v,
+          stock_minimo: m,
+          se_vende_suelto: sOn ? 1 : 0,
+          kg_por_bolsa: sOn ? Number(document.getElementById('cvPKg').value || 0) : 0,
+          precio_venta_kg: sOn ? Number(document.getElementById('cvPVKg').value || 0) : 0,
+          stock_suelto_kg: sOn ? Number(document.getElementById('cvPSKg').value || 0) : 0
+        })
       });
       if (!r.ok) {
         document.getElementById('cvMP').textContent = 'Error al guardar.';
@@ -1425,6 +1657,22 @@
   }
 
   document.getElementById('tbStock').addEventListener('click', async (e) => {
+    const abrirB = e.target.closest('[data-abrir-bolsa]');
+    if (abrirB) {
+      const prod = prodsCache.find((p) => String(p.id) === String(abrirB.dataset.abrirBolsa));
+      const kg = prod ? Number(prod.kg_por_bolsa || 0) : 0;
+      if (!confirm(`¿Abrir 1 bolsa cerrada de "${prod ? prod.nombre : 'este producto'}" para pasar +${kg} kg a venta suelta?`)) return;
+      const r = await apiFetch(`/api/vet/${getVetId()}/productos/${encodeURIComponent(abrirB.dataset.abrirBolsa)}/abrir-bolsa`, {
+        method: 'POST'
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        alert(d.error || 'No se pudo abrir la bolsa.');
+        return;
+      }
+      await cargarStock();
+      return;
+    }
     const repOne = e.target.closest('[data-rep]');
     if (repOne) {
       await apiFetch(`/api/productos/${encodeURIComponent(repOne.dataset.rep)}`, {
@@ -2040,6 +2288,20 @@
   document.getElementById('egrFecha').addEventListener('change', cargarEgresos);
   document.getElementById('egrFiltroMedio').addEventListener('change', cargarEgresos);
 
+  let egrArchivoActual = { nombre: '', data: '' };
+  document.getElementById('egrArchivo')?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) {
+      egrArchivoActual = { nombre: '', data: '' };
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      egrArchivoActual = { nombre: file.name, data: String(reader.result || '') };
+    };
+    reader.readAsDataURL(file);
+  });
+
   document.getElementById('fEgresoModulo').addEventListener('submit', async (e) => {
     e.preventDefault();
     setMsg('msgEgresoModulo', '');
@@ -2053,7 +2315,15 @@
 
     const r = await apiFetch(`/api/vet/${getVetId()}/egresos`, {
       method: 'POST',
-      body: JSON.stringify({ destinatario: concepto, factura, importe, forma_pago, fecha })
+      body: JSON.stringify({
+        destinatario: concepto,
+        factura,
+        importe,
+        forma_pago,
+        fecha,
+        archivo_nombre: egrArchivoActual.nombre,
+        archivo_data: egrArchivoActual.data
+      })
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -2062,9 +2332,164 @@
     }
     setMsg('msgEgresoModulo', `Egreso guardado: -${fmtPesos(importe)} (${forma_pago}).`);
     e.target.reset();
+    egrArchivoActual = { nombre: '', data: '' };
     document.getElementById('egrFecha').value = fecha;
     await cargarEgresos();
     cargarResumenDia();
+  });
+
+  // Lector de factura de compra (PDF o Foto) + Carga rápida al Stock
+  let compraItemsTemp = [];
+  function renderTablaCompraStock() {
+    const tb = document.getElementById('tbCompraItems');
+    if (!tb) return;
+    if (!compraItemsTemp.length) {
+      compraItemsTemp.push({ producto_id: '', nombre_nuevo: '', cantidad: 1, precio_compra: 0, precio_venta: 0 });
+    }
+    const optsProd = `<option value="">+ Crear producto nuevo...</option>` +
+      prodsCache.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)} (Stock: ${esc(p.cantidad)})</option>`).join('');
+
+    tb.innerHTML = compraItemsTemp.map((it, idx) => `
+      <tr>
+        <td>
+          <select class="cmp-sel-prod" data-idx="${idx}" style="width:100%;margin-bottom:4px;padding:5px;border:1px solid #cbd5e1;border-radius:6px">${optsProd}</select>
+          <input class="cmp-nom-nuevo" data-idx="${idx}" value="${esc(it.nombre_nuevo || '')}" placeholder="Nombre si es producto nuevo..." style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;display:${it.producto_id ? 'none' : 'block'}" />
+        </td>
+        <td><input type="number" min="1" class="cmp-cant" data-idx="${idx}" value="${Number(it.cantidad || 1)}" style="width:70px;padding:5px" /></td>
+        <td><input type="number" step="0.01" min="0" class="cmp-pc" data-idx="${idx}" value="${Number(it.precio_compra || 0)}" style="width:95px;padding:5px" /></td>
+        <td><input type="number" step="0.01" min="0" class="cmp-pv" data-idx="${idx}" value="${Number(it.precio_venta || 0)}" style="width:95px;padding:5px" /></td>
+        <td><button type="button" class="btn btn-del btn-sm" data-del-cmp="${idx}">X</button></td>
+      </tr>
+    `).join('');
+
+    tb.querySelectorAll('.cmp-sel-prod').forEach((sel) => {
+      const idx = Number(sel.dataset.idx);
+      sel.value = compraItemsTemp[idx].producto_id ? String(compraItemsTemp[idx].producto_id) : '';
+    });
+  }
+
+  document.getElementById('tbCompraItems')?.addEventListener('change', (e) => {
+    const sel = e.target.closest('.cmp-sel-prod');
+    if (sel) {
+      const idx = Number(sel.dataset.idx);
+      compraItemsTemp[idx].producto_id = sel.value ? Number(sel.value) : '';
+      const pObj = prodsCache.find((p) => Number(p.id) === Number(sel.value));
+      if (pObj && !compraItemsTemp[idx].precio_compra) {
+        compraItemsTemp[idx].precio_compra = Number(pObj.precio_compra || 0);
+        compraItemsTemp[idx].precio_venta = Number(pObj.precio_venta || 0);
+      }
+      renderTablaCompraStock();
+    }
+  });
+
+  document.getElementById('tbCompraItems')?.addEventListener('input', (e) => {
+    const idx = Number(e.target.dataset.idx);
+    if (!Number.isFinite(idx) || !compraItemsTemp[idx]) return;
+    if (e.target.classList.contains('cmp-nom-nuevo')) compraItemsTemp[idx].nombre_nuevo = e.target.value;
+    if (e.target.classList.contains('cmp-cant')) compraItemsTemp[idx].cantidad = Number(e.target.value || 1);
+    if (e.target.classList.contains('cmp-pc')) compraItemsTemp[idx].precio_compra = Number(e.target.value || 0);
+    if (e.target.classList.contains('cmp-pv')) compraItemsTemp[idx].precio_venta = Number(e.target.value || 0);
+  });
+
+  document.getElementById('tbCompraItems')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-del-cmp]');
+    if (!b) return;
+    compraItemsTemp.splice(Number(b.dataset.delCmp), 1);
+    renderTablaCompraStock();
+  });
+
+  document.getElementById('btnAddFilaCompra')?.addEventListener('click', () => {
+    compraItemsTemp.push({ producto_id: '', nombre_nuevo: '', cantidad: 1, precio_compra: 0, precio_venta: 0 });
+    renderTablaCompraStock();
+  });
+
+  document.getElementById('btnAplicarGanCompra')?.addEventListener('click', () => {
+    const g = parseFloat(document.getElementById('cmpGanPct').value || '0') || 0;
+    const red = document.getElementById('cmpRed').value || '100';
+    for (const it of compraItemsTemp) {
+      if (Number(it.precio_compra || 0) > 0) {
+        it.precio_venta = redondearPositivo(Number(it.precio_compra) * (1 + g / 100), red);
+      }
+    }
+    renderTablaCompraStock();
+  });
+
+  document.getElementById('btnCerrarCompraStock')?.addEventListener('click', () => {
+    document.getElementById('modalCompraStock').classList.remove('open');
+  });
+
+  document.getElementById('btnAnalizarFactura')?.addEventListener('click', async () => {
+    setMsg('msgCompraStock', '');
+    compraItemsTemp = [];
+    document.getElementById('msgCompraInfo').textContent = 'Analizando archivo adjunto...';
+    document.getElementById('modalCompraStock').classList.add('open');
+
+    if (egrArchivoActual.data) {
+      try {
+        const r = await apiFetch(`/api/vet/${getVetId()}/facturas-compra/analizar`, {
+          method: 'POST',
+          timeoutMs: 25000,
+          body: JSON.stringify({
+            archivo_nombre: egrArchivoActual.nombre,
+            archivo_data: egrArchivoActual.data
+          })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          if (d.proveedor && !document.getElementById('egrConcepto').value.trim()) {
+            document.getElementById('egrConcepto').value = d.proveedor;
+          }
+          if (d.factura_nro && !document.getElementById('egrNroComp').value.trim()) {
+            document.getElementById('egrNroComp').value = d.factura_nro;
+          }
+          if (Number(d.total || 0) > 0 && !document.getElementById('egrMonto').value) {
+            document.getElementById('egrMonto').value = d.total;
+          }
+          document.getElementById('msgCompraInfo').textContent = d.aviso || 'Revisá los ítems detectados y confirmá para sumar al stock.';
+          const itemsDet = Array.isArray(d.items) ? d.items : [];
+          compraItemsTemp = itemsDet.map((x) => {
+            const nomLower = String(x.nombre || '').trim().toLowerCase();
+            const match = prodsCache.find((p) => String(p.nombre || '').trim().toLowerCase() === nomLower || String(p.nombre || '').trim().toLowerCase().includes(nomLower));
+            const pC = Number(x.precio_unitario || 0);
+            const g = parseFloat(document.getElementById('cmpGanPct').value || '35') || 35;
+            const red = document.getElementById('cmpRed').value || '100';
+            return {
+              producto_id: match ? match.id : '',
+              nombre_nuevo: match ? '' : String(x.nombre || '').trim(),
+              cantidad: Number(x.cantidad || 1),
+              precio_compra: pC,
+              precio_venta: pC > 0 ? redondearPositivo(pC * (1 + g / 100), red) : (match ? Number(match.precio_venta || 0) : 0)
+            };
+          });
+        }
+      } catch (_) {
+        document.getElementById('msgCompraInfo').textContent = 'Cargá manualmente los ítems de la compra abajo para sumarlos al stock.';
+      }
+    } else {
+      document.getElementById('msgCompraInfo').textContent = 'Agregá los productos de tu compra para reponer el stock y actualizar precios.';
+    }
+    renderTablaCompraStock();
+  });
+
+  document.getElementById('btnConfirmarCompraStock')?.addEventListener('click', async () => {
+    setMsg('msgCompraStock', '');
+    const itemsValidos = compraItemsTemp.filter((x) => Number(x.cantidad || 0) > 0 && (x.producto_id || String(x.nombre_nuevo || '').trim()));
+    if (!itemsValidos.length) {
+      setMsg('msgCompraStock', 'Seleccioná al menos un producto o escribí un nombre nuevo.', true);
+      return;
+    }
+    const r = await apiFetch(`/api/vet/${getVetId()}/stock/aplicar-compra`, {
+      method: 'POST',
+      body: JSON.stringify({ items: itemsValidos })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setMsg('msgCompraStock', d.error || 'Error al actualizar stock.', true);
+      return;
+    }
+    setMsg('msgCompraStock', d.mensaje || 'Stock actualizado correctamente.');
+    await cargarStock();
+    setTimeout(() => document.getElementById('modalCompraStock').classList.remove('open'), 900);
   });
 
   document.getElementById('tbEgresosModulo').addEventListener('click', async (e) => {
