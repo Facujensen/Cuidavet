@@ -1338,7 +1338,7 @@ app.post('/api/vet/:vetId/facturas-compra/analizar', requerirVetAcceso, async (r
     const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
     if (geminiKey) {
       const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1347,7 +1347,7 @@ app.post('/api/vet/:vetId/facturas-compra/analizar', requerirVetAcceso, async (r
               parts: [
                 { inline_data: { mime_type: mimeType, data: base64Data } },
                 {
-                  text: 'Extraé de esta factura/remito de proveedor veterinario un JSON estricto con este formato: {"proveedor":"","factura_nro":"","fecha":"YYYY-MM-DD","total":0,"items":[{"nombre":"","cantidad":1,"precio_unitario":0}]}. Usá números sin símbolos para cantidades y precios. Devolvé SOLO JSON válido.'
+                  text: 'Extraé de esta factura/remito de proveedor un JSON estricto con este formato: {"proveedor":"","factura_nro":"","fecha":"YYYY-MM-DD","total":0,"items":[{"nombre":"","cantidad":1,"precio_unitario":0}]}. Ignorá anotaciones manuscritas hechas a mano al costado y usá únicamente los datos impresos de la tabla (Descripción, Cantidad y Precio Unitario). Usá números sin símbolos para cantidades y precios. Devolvé SOLO JSON válido.'
                 }
               ]
             }],
@@ -1361,6 +1361,8 @@ app.post('/api/vet/:vetId/facturas-compra/analizar', requerirVetAcceso, async (r
         const parsed = JSON.parse(rawTxt);
         return res.json({ ok: true, modo: 'IA_VISION', ...parsed });
       }
+      const errTxt = await resp.text().catch(() => '');
+      console.error('Error Gemini Vision:', resp.status, errTxt.slice(0, 300));
     }
 
     // Fallback gratuito sin IA para PDFs digitales (facturas electrónicas ARCA de proveedores)
