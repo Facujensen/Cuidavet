@@ -296,22 +296,12 @@
       </form>
 
       <div style="margin-top:18px;">
-        <h3 style="margin:0 0 8px;font-size:14px;color:#334155;">Últimos recordatorios procesados (todas las clínicas)</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Veterinaria</th>
-                <th>Teléfono</th>
-                <th>Estado</th>
-                <th>Mensaje</th>
-              </tr>
-            </thead>
-            <tbody id="tbBotGlobalLogs">
-              <tr><td colspan="5" style="color:#64748b;">Sin envíos registrados aún.</td></tr>
-            </tbody>
-          </table>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:14px;color:#334155;">Últimos recordatorios procesados (agrupados por veterinaria)</h3>
+          <button type="button" id="btnLimpiarErroresWa" class="btn-danger-sm">Limpiar todos los errores</button>
+        </div>
+        <div id="wrapBotGlobalLogs" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="color:#64748b;font-size:13px;">Sin envíos registrados aún.</div>
         </div>
       </div>
     </section>
@@ -1029,21 +1019,86 @@
 
       const rLogs = await fetch('/api/admin/bot-whatsapp/logs');
       const logs = await rLogs.json().catch(() => []);
-      const tb = document.getElementById('tbBotGlobalLogs');
+      const wrap = document.getElementById('wrapBotGlobalLogs');
       if (!Array.isArray(logs) || !logs.length) {
-        tb.innerHTML = '<tr><td colspan="5" style="color:#64748b;">Sin envíos registrados aún.</td></tr>';
+        wrap.innerHTML = '<div style="color:#64748b;font-size:13px;padding:8px 0;">Sin envíos registrados aún.</div>';
       } else {
-        tb.innerHTML = logs.map((l) => `
-          <tr>
-            <td>${esc(l.creado_en || '-')}</td>
-            <td><strong>${esc(l.nombre_veterinaria || ('#' + l.veterinaria_id))}</strong></td>
-            <td>+${esc(l.telefono)}</td>
-            <td><span class="badge ${l.estado === 'ENVIADO' ? 'badge-ok' : 'badge-off'}">${esc(l.estado)}</span></td>
-            <td style="font-size:12px;color:#475569;">${esc(l.mensaje)}</td>
-          </tr>
+        const grupos = new Map();
+        for (const l of logs) {
+          const key = String(l.veterinaria_id || '0');
+          if (!grupos.has(key)) {
+            grupos.set(key, {
+              vetId: l.veterinaria_id,
+              nombre: l.nombre_veterinaria || (l.veterinaria_id ? '#' + l.veterinaria_id : 'Sin veterinaria'),
+              items: [],
+              enviados: 0,
+              errores: 0,
+              ultimo: l.creado_en || '-'
+            });
+          }
+          const g = grupos.get(key);
+          g.items.push(l);
+          if (l.estado === 'ENVIADO') g.enviados += 1;
+          else g.errores += 1;
+        }
+
+        wrap.innerHTML = Array.from(grupos.values()).map((g) => `
+          <details style="border:1px solid #cbd5e1;border-radius:10px;background:#fff;overflow:hidden;">
+            <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;font-size:13px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-weight:700;color:#0f172a;">▸ ${esc(g.nombre)}</span>
+                <span class="badge" style="background:#e2e8f0;color:#334155;">${g.items.length} msg</span>
+                ${g.enviados ? `<span class="badge badge-ok">${g.enviados} enviados</span>` : ''}
+                ${g.errores ? `<span class="badge badge-off">${g.errores} errores</span>` : ''}
+                <span style="font-size:12px;color:#64748b;">Último: ${esc(g.ultimo)}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${g.errores && g.vetId ? `<button type="button" class="btn-danger-sm" data-limpiar-err-vet="${esc(g.vetId)}" style="padding:4px 9px;font-size:11px;">Limpiar errores</button>` : ''}
+              </div>
+            </summary>
+            <div class="table-wrap" style="max-height:320px;overflow-y:auto;border-top:1px solid #e2e8f0;margin:0;border-radius:0;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Teléfono</th>
+                    <th>Estado</th>
+                    <th>Mensaje</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${g.items.map((l) => `
+                    <tr>
+                      <td style="white-space:nowrap;">${esc(l.creado_en || '-')}</td>
+                      <td style="white-space:nowrap;">+${esc(l.telefono)}</td>
+                      <td><span class="badge ${l.estado === 'ENVIADO' ? 'badge-ok' : 'badge-off'}">${esc(l.estado)}</span></td>
+                      <td style="font-size:12px;color:#475569;">${esc(l.mensaje)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </details>
         `).join('');
+
+        wrap.querySelectorAll('[data-limpiar-err-vet]').forEach((btn) => {
+          btn.addEventListener('click', async (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const vid = btn.getAttribute('data-limpiar-err-vet');
+            if (!confirm('¿Borrar todos los mensajes con ERROR de esta veterinaria?')) return;
+            const rDel = await fetch(`/api/admin/bot-whatsapp/logs/errores?veterinaria_id=${encodeURIComponent(vid)}`, { method: 'DELETE' });
+            if (rDel.ok) await cargarBotGlobal();
+          });
+        });
       }
     }
+
+    document.getElementById('btnLimpiarErroresWa').addEventListener('click', async () => {
+      if (!confirm('¿Borrar todos los mensajes con ERROR de todas las veterinarias?')) return;
+      const rDel = await fetch('/api/admin/bot-whatsapp/logs/errores', { method: 'DELETE' });
+      if (rDel.ok) await cargarBotGlobal();
+    });
 
     document.getElementById('formBotGlobal').addEventListener('submit', async (e) => {
       e.preventDefault();
