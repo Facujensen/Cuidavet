@@ -2984,11 +2984,28 @@ app.get('/api/admin/bot-whatsapp/logs', requerirAuth(['admin']), async (req, res
       `SELECT l.*, v.nombre_veterinaria
        FROM whatsapp_logs l
        LEFT JOIN veterinarias v ON v.id = l.veterinaria_id
-       ORDER BY l.id DESC LIMIT 50`
+       ORDER BY l.id DESC LIMIT 300`
     );
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: 'Error al consultar historial global de WhatsApp.' });
+  }
+});
+
+app.delete('/api/admin/bot-whatsapp/logs/errores', requerirAuth(['admin']), async (req, res) => {
+  try {
+    const vetId = req.query.veterinaria_id ? Number(req.query.veterinaria_id) : null;
+    if (vetId) {
+      const r = await dbRun(
+        "DELETE FROM whatsapp_logs WHERE veterinaria_id = ? AND estado != 'ENVIADO'",
+        [vetId]
+      );
+      return res.json({ ok: true, eliminados: r.changes || 0 });
+    }
+    const r = await dbRun("DELETE FROM whatsapp_logs WHERE estado != 'ENVIADO'");
+    res.json({ ok: true, eliminados: r.changes || 0 });
+  } catch (err) {
+    res.status(500).json({ error: 'No se pudieron limpiar los errores de WhatsApp.' });
   }
 });
 
