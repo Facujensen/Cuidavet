@@ -2442,7 +2442,7 @@ app.post('/api/vet/:vetId/caja/cerrar', requerirVetAcceso, async (req, res) => {
 app.get('/api/vet/:vetId/caja/historial', requerirVetAcceso, async (req, res) => {
   try {
     const rows = await dbAll(
-      'SELECT * FROM cierres_caja WHERE veterinaria_id = ? ORDER BY fecha DESC, id DESC LIMIT 30',
+      'SELECT * FROM cierres_caja WHERE veterinaria_id = ? ORDER BY fecha DESC, id DESC LIMIT 10',
       [Number(req.params.vetId)]
     );
     res.json(rows);
@@ -3335,6 +3335,65 @@ initDb()
     };
     setTimeout(ejecutarCicloBot, 15000);
     setInterval(ejecutarCicloBot, 10 * 60 * 1000);
+
+    // Scheduler automático de cierre diario de caja a las 23:59 (y respaldo de día anterior si quedó sin cerrar)
+    let cierreAutoEnCurso = false;
+    const ejecutarCierresAutomaticosPendientes = async () => {
+      if (cierreAutoEnCurso) return;
+      cierreAutoEnCurso = true;
+      try {
+        const { fechaHoy, horaActual } = obtenerPartesFechaHoraLocal();
+        const [y, m, d] = fechaHoy.split('-').map(Number);
+        const dtAyer = new Date(Date.UTC(y, m - 1, d) - 86400000);
+        const fechaAyer = dtAyer.toISOString().slice(0, 10);
+
+        const vets = await dbAll("SELECT id FROM veterinarias WHERE estado = 'activa'");
+        for (const v of vets) {
+          const fechasCheck = [fechaAyer];
+          if (horaActual === '23:59') fechasCheck.push(fechaHoy);
+
+          for (const fObj of fechasCheck) {
+            const yaCerrado = await dbGet(
+              'SELECT id FROM cierres_caja WHERE veterinaria_id = ? AND fecha = ? LIMIT 1',
+              [v.id, fObj]
+            );
+            if (yaCerrado) continue;
+
+            const movData = await construirMovimientosDia(v.id, fObj);
+            const huboMov =
+              movData.total_vendido !== 0 ||
+              movData.efectivo !== 0 ||
+              movData.transferencia !== 0 ||
+              movData.cuenta_corriente !== 0 ||
+              movData.total_egresos !== 0 ||
+              (Array.isArray(movData.detalles) && movData.detalles.length > 0);
+
+            if (fObj === fechaHoy || huboMov) {
+              await dbRun(
+                `INSERT INTO cierres_caja
+                  (veterinaria_id, fecha, efectivo, transferencia, cuenta_corriente, total_vendido, observaciones)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [
+                  v.id,
+                  fObj,
+                  Number(movData.efectivo || 0),
+                  Number(movData.transferencia || 0),
+                  Number(movData.cuenta_corriente || 0),
+                  Number(movData.total_vendido || 0),
+                  'Cierre automático diario'
+                ]
+              );
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Error en cierre automático de caja:', e.message);
+      } finally {
+        cierreAutoEnCurso = false;
+      }
+    };
+    setTimeout(ejecutarCierresAutomaticosPendientes, 10000);
+    setInterval(ejecutarCierresAutomaticosPendientes, 60 * 1000);
   })
   .catch((err) => {
     console.error('Error fatal iniciando base de datos:', err);
