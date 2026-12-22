@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cuidavet-shell-v1.4.1';
+const CACHE_NAME = 'cuidavet-shell-v1.5';
 const APP_SHELL = [
   '/',
   '/index.html',
