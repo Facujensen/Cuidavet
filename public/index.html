@@ -123,17 +123,148 @@
       font-size: 12px;
       color: #64748b;
       font-weight: 600;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Decoración Navideña Animada */
+    .xmas-snow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 1;
+    }
+    .xmas-flake {
+      position: absolute;
+      top: -24px;
+      color: #38bdf8;
+      text-shadow: 0 1px 2px rgba(14, 116, 144, 0.28);
+      user-select: none;
+      opacity: 0.78;
+      animation: xmasFall linear infinite;
+    }
+    @keyframes xmasFall {
+      0% { transform: translateY(-20px) translateX(0) rotate(0deg); opacity: 0; }
+      10% { opacity: 0.78; }
+      90% { opacity: 0.78; }
+      100% { transform: translateY(105vh) translateX(28px) rotate(360deg); opacity: 0; }
+    }
+    .login-card { position: relative; z-index: 2; }
+    .xmas-side-tree {
+      position: fixed;
+      bottom: 22px;
+      z-index: 1;
+      pointer-events: none;
+      filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.16));
+      animation: xmasSway 4.5s ease-in-out infinite;
+    }
+    .xmas-side-tree.left { left: 26px; }
+    .xmas-side-tree.right { right: 26px; animation-delay: 1.5s; }
+    @media (max-width: 820px) { .xmas-side-tree { display: none; } }
+    @keyframes xmasSway {
+      0%, 100% { transform: rotate(-1deg); }
+      50% { transform: rotate(1deg); }
+    }
+    .xmas-ornament { animation: xmasTwinkle 1.6s ease-in-out infinite alternate; }
+    .xmas-ornament.d1 { animation-delay: 0s; }
+    .xmas-ornament.d2 { animation-delay: 0.5s; }
+    .xmas-ornament.d3 { animation-delay: 1s; }
+    .xmas-garland-svg {
+      display: block;
+      width: 100%;
+      height: 28px;
+      background: var(--navy);
+    }
+    @keyframes xmasTwinkle {
+      0% { opacity: 0.55; filter: brightness(0.9); }
+      100% { opacity: 1; filter: brightness(1.3); }
+    }
+    .xmas-greeting {
+      margin: -6px auto 14px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #fef2f2, #fffbeb, #f0fdf4);
+      border: 1px solid #fde68a;
+      color: #991b1b;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.12);
+      animation: xmasPulse 2.8s ease-in-out infinite;
+    }
+    @keyframes xmasPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.02); }
     }
   </style>
 </head>
 <body>
+  <div class="xmas-snow" aria-hidden="true">
+    <span class="xmas-flake" style="left:4%;font-size:15px;animation-duration:9s;animation-delay:0s">❄</span>
+    <span class="xmas-flake" style="left:12%;font-size:11px;animation-duration:12s;animation-delay:2s">❅</span>
+    <span class="xmas-flake" style="left:22%;font-size:17px;animation-duration:10s;animation-delay:4s">❄</span>
+    <span class="xmas-flake" style="left:33%;font-size:13px;animation-duration:14s;animation-delay:1s">✦</span>
+    <span class="xmas-flake" style="left:45%;font-size:16px;animation-duration:11s;animation-delay:3s">❄</span>
+    <span class="xmas-flake" style="left:58%;font-size:12px;animation-duration:13s;animation-delay:0.5s">❅</span>
+    <span class="xmas-flake" style="left:69%;font-size:18px;animation-duration:9.5s;animation-delay:2.5s">❄</span>
+    <span class="xmas-flake" style="left:79%;font-size:13px;animation-duration:12.5s;animation-delay:1.5s">✦</span>
+    <span class="xmas-flake" style="left:89%;font-size:16px;animation-duration:10.5s;animation-delay:3.5s">❄</span>
+    <span class="xmas-flake" style="left:95%;font-size:12px;animation-duration:11.5s;animation-delay:0.8s">❅</span>
+  </div>
+  <div class="xmas-side-tree left" aria-hidden="true">
+    <svg width="110" height="145" viewBox="0 0 110 145" fill="none">
+      <rect x="47" y="116" width="16" height="22" rx="3" fill="#78350f"/>
+      <polygon points="55,14 24,58 86,58" fill="#15803d"/>
+      <polygon points="55,36 16,86 94,86" fill="#166534"/>
+      <polygon points="55,62 10,118 100,118" fill="#14532d"/>
+      <polygon points="55,3 59,12 68,12 61,18 63,27 55,22 47,27 49,18 42,12 51,12" fill="#facc15" class="xmas-ornament d1"/>
+      <circle cx="46" cy="48" r="4.5" fill="#ef4444" class="xmas-ornament d1"/>
+      <circle cx="64" cy="52" r="4" fill="#38bdf8" class="xmas-ornament d2"/>
+      <circle cx="38" cy="76" r="5" fill="#facc15" class="xmas-ornament d3"/>
+      <circle cx="58" cy="74" r="4.5" fill="#ef4444" class="xmas-ornament d2"/>
+      <circle cx="74" cy="80" r="4" fill="#22c55e" class="xmas-ornament d1"/>
+      <circle cx="32" cy="106" r="5.5" fill="#38bdf8" class="xmas-ornament d2"/>
+      <circle cx="55" cy="103" r="5" fill="#facc15" class="xmas-ornament d1"/>
+      <circle cx="78" cy="108" r="5" fill="#ef4444" class="xmas-ornament d3"/>
+    </svg>
+  </div>
+  <div class="xmas-side-tree right" aria-hidden="true">
+    <svg width="110" height="145" viewBox="0 0 110 145" fill="none">
+      <rect x="47" y="116" width="16" height="22" rx="3" fill="#78350f"/>
+      <polygon points="55,14 24,58 86,58" fill="#15803d"/>
+      <polygon points="55,36 16,86 94,86" fill="#166534"/>
+      <polygon points="55,62 10,118 100,118" fill="#14532d"/>
+      <polygon points="55,3 59,12 68,12 61,18 63,27 55,22 47,27 49,18 42,12 51,12" fill="#facc15" class="xmas-ornament d2"/>
+      <circle cx="48" cy="50" r="4.5" fill="#38bdf8" class="xmas-ornament d2"/>
+      <circle cx="65" cy="48" r="4" fill="#ef4444" class="xmas-ornament d3"/>
+      <circle cx="37" cy="78" r="5" fill="#22c55e" class="xmas-ornament d1"/>
+      <circle cx="57" cy="72" r="4.5" fill="#facc15" class="xmas-ornament d3"/>
+      <circle cx="75" cy="78" r="4.5" fill="#ef4444" class="xmas-ornament d1"/>
+      <circle cx="33" cy="108" r="5" fill="#ef4444" class="xmas-ornament d3"/>
+      <circle cx="56" cy="104" r="5" fill="#38bdf8" class="xmas-ornament d2"/>
+      <circle cx="79" cy="107" r="5.5" fill="#facc15" class="xmas-ornament d1"/>
+    </svg>
+  </div>
   <div class="login-card">
+    <svg class="xmas-garland-svg" viewBox="0 0 420 28" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,4 Q52,24 105,6 Q158,24 210,6 Q262,24 315,6 Q368,24 420,4" stroke="#15803d" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <circle cx="32" cy="13" r="4.5" fill="#ef4444" class="xmas-ornament d1"/>
+      <circle cx="74" cy="14" r="4.5" fill="#facc15" class="xmas-ornament d2"/>
+      <circle cx="135" cy="14" r="4.5" fill="#38bdf8" class="xmas-ornament d3"/>
+      <circle cx="180" cy="14" r="4.5" fill="#ef4444" class="xmas-ornament d1"/>
+      <circle cx="240" cy="14" r="4.5" fill="#22c55e" class="xmas-ornament d2"/>
+      <circle cx="286" cy="14" r="4.5" fill="#facc15" class="xmas-ornament d3"/>
+      <circle cx="346" cy="14" r="4.5" fill="#ef4444" class="xmas-ornament d1"/>
+      <circle cx="388" cy="13" r="4.5" fill="#38bdf8" class="xmas-ornament d2"/>
+    </svg>
     <div class="logo-banner">
       <img src="/logo-full.png" alt="CuidaVet — By Jensen" />
     </div>
 
     <div class="login-body">
       <p class="subtitle">Gestión integral para clínicas y consultorios veterinarios</p>
+      <div class="xmas-greeting">🎄 ¡Felices Fiestas! Gracias por elegir CuidaVet ✨</div>
 
       <div class="tabs">
         <button type="button" class="tab-btn active" id="tabVet" onclick="setRol('veterinaria')">Veterinaria</button>
@@ -194,7 +325,7 @@
   </div>
 
   <div class="version-footer" id="cvVersionBadge">
-    Ver 1.4 - Diciembre 2026 - Desarrollado por Facundo Jensen - Todos los derechos reservados
+    Ver 1.5 - Diciembre 2026 - Desarrollado por Facundo Jensen - Todos los derechos reservados
   </div>
 
   <!-- MODAL CONSULTA POR EMAIL -->

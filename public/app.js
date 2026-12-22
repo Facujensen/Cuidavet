@@ -1054,7 +1054,7 @@
     const nroCbteStr = cbte && cbte.numero_cbte
       ? String(cbte.numero_cbte).padStart(8, '0')
       : String(Math.floor(1 + Math.random() * 99999)).padStart(8, '0');
-    const nroIngresado = (document.getElementById('cvNroComp').value || '').trim();
+    const nroIngresado = ventaMeta.desdeHistorial ? '' : (document.getElementById('cvNroComp')?.value || '').trim();
     const nroFormateado = nroIngresado || `${ptoVtaStr}-${nroCbteStr}`;
     const fec = (cbte && cbte.fecha) || new Date().toLocaleDateString('es-AR');
 
@@ -1072,13 +1072,13 @@
 
     const docFisc = (cbte && cbte.receptor_doc_nro && cbte.receptor_doc_nro !== '0')
       ? cbte.receptor_doc_nro
-      : ((document.getElementById('vDocFiscal').value || '').trim() || 'Sin informar');
+      : (ventaMeta.desdeHistorial ? 'Sin informar' : ((document.getElementById('vDocFiscal')?.value || '').trim() || 'Sin informar'));
     const condIva = (cbte && cbte.receptor_condicion_iva)
-      || (document.getElementById('vCondIva').value || 'CONSUMIDOR_FINAL');
+      || (ventaMeta.desdeHistorial ? 'CONSUMIDOR_FINAL' : (document.getElementById('vCondIva')?.value || 'CONSUMIDOR_FINAL'));
     const domFisc = (cbte && cbte.receptor_domicilio)
-      || (document.getElementById('vDomFiscal').value || '').trim() || 'No informado';
+      || (ventaMeta.desdeHistorial ? 'No informado' : ((document.getElementById('vDomFiscal')?.value || '').trim() || 'No informado'));
     const obs = (cbte && cbte.observaciones)
-      || (document.getElementById('cvObsComp').value || '').trim();
+      || (ventaMeta.desdeHistorial ? '' : (document.getElementById('cvObsComp')?.value || '').trim());
 
     const datosEmisorExtra = esFactura && cbte
       ? `<div style="font-size:11.5px;margin-top:3px;opacity:0.95">CUIT: <b>${esc(cbte.emisor_cuit || '-')}</b> · IVA: <b>${esc(cbte.emisor_condicion_iva || '-')}</b></div>`
@@ -2658,9 +2658,11 @@
 
       if (rCbtes.ok) {
         const cbtes = await rCbtes.json();
-        document.getElementById('tbConfigComprobantes').innerHTML = Array.isArray(cbtes) && cbtes.length
-          ? cbtes
-              .slice(0, 15)
+        window._cvCbtesCache = Array.isArray(cbtes) ? cbtes : [];
+        const tbCbtes = document.getElementById('tbConfigComprobantes');
+        tbCbtes.innerHTML = window._cvCbtesCache.length
+          ? window._cvCbtesCache
+              .slice(0, 30)
               .map((cb) => {
                 const nro = `${String(cb.punto_venta || 1).padStart(5, '0')}-${String(cb.numero_cbte || 1).padStart(8, '0')}`;
                 const tipoTxt = cb.es_fiscal ? `Factura ${cb.letra} (${nro})` : `Comp. X (${nro})`;
@@ -2670,13 +2672,47 @@
                   <td>${esc(cb.receptor_nombre)}</td>
                   <td><small>${esc(cb.cae ? 'CAE ' + cb.cae : cb.entorno)}</small></td>
                   <td><strong>${fmtPesos(cb.importe_total)}</strong></td>
+                  <td><button type="button" class="btn btn-sec btn-sm" data-ver-cbte="${esc(cb.id)}">Ver / Imprimir</button></td>
                 </tr>`;
               })
               .join('')
-          : "<tr><td colspan='5'>Sin comprobantes emitidos aún.</td></tr>";
+          : "<tr><td colspan='6'>Sin comprobantes emitidos aún.</td></tr>";
       }
     } catch (_) {}
   }
+
+  document.getElementById('tbConfigComprobantes')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ver-cbte]');
+    if (!btn) return;
+    const id = Number(btn.getAttribute('data-ver-cbte'));
+    const cb = (window._cvCbtesCache || []).find((x) => Number(x.id) === id);
+    if (!cb) return;
+    let rawItems = [];
+    try {
+      const parsed = JSON.parse(cb.items_json || '[]');
+      if (Array.isArray(parsed)) rawItems = parsed;
+    } catch (_) {}
+    const items = rawItems.length
+      ? rawItems.map((it) => ({
+          nombre: it.nombre || it.descripcion || 'Detalle de comprobante',
+          cantidad: Number(it.cantidad || 1),
+          precio_unitario: Number(it.precio_unitario ?? it.precio ?? cb.importe_total ?? 0)
+        }))
+      : [{
+          nombre: cb.es_fiscal ? `Factura ${cb.letra || ''}` : 'Comprobante X',
+          cantidad: 1,
+          precio_unitario: Number(cb.importe_total || 0)
+        }];
+    abrirModalComprobante(Boolean(cb.es_fiscal), items, {
+      cliente: cb.receptor_nombre || 'Consumidor final',
+      telefono: '',
+      medio: cb.medio_pago || 'EFECTIVO',
+      descuentoPct: 0,
+      total: Number(cb.importe_total || 0),
+      desdeHistorial: true,
+      comprobante: cb
+    });
+  });
 
   function conectarLectorArchivoPem(inputId, targetTextareaId) {
     document.getElementById(inputId)?.addEventListener('change', (e) => {
