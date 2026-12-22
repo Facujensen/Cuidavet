@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CuidaVet — Iniciar Sesión</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
+  <script>if (new Date().getMonth() !== 11) document.documentElement.classList.add('xmas-off');</script>
   <style>
     :root {
       --bg: #f3f6f8;
@@ -197,6 +198,10 @@
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.02); }
     }
+    .xmas-off .xmas-snow,
+    .xmas-off .xmas-side-tree,
+    .xmas-off .xmas-garland-svg,
+    .xmas-off .xmas-greeting { display: none !important; }
   </style>
 </head>
 <body>

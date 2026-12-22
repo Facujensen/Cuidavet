@@ -1972,6 +1972,7 @@
         const tb = document.getElementById('tbCajaHist');
         tb.innerHTML = Array.isArray(hist) && hist.length
           ? hist
+              .slice(0, 10)
               .map(
                 (c) => `<tr>
               <td>${esc(c.fecha)}</td>
@@ -2155,40 +2156,112 @@
     }
   }
 
+  let turnosMesCache = [];
+  let fechaTurnoSel = null;
+
+  function renderCalendarioTurnos() {
+    const grid = document.getElementById('calTurnosGrid');
+    if (!grid) return;
+    const mesVal = document.getElementById('mTurnos').value || hoyLocal().slice(0, 7);
+    const [anio, mes] = mesVal.split('-').map(Number);
+    if (!anio || !mes) return;
+
+    const conteoPorDia = {};
+    for (const t of turnosMesCache) {
+      if (!t.fecha) continue;
+      conteoPorDia[t.fecha] = (conteoPorDia[t.fecha] || 0) + 1;
+    }
+
+    const dows = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const primerDia = new Date(anio, mes - 1, 1);
+    const offset = (primerDia.getDay() + 6) % 7; // Lunes = 0
+    const diasMes = new Date(anio, mes, 0).getDate();
+    const hoy = hoyLocal();
+
+    const celdas = dows.map((d) => `<div class="cal-dow">${d}</div>`);
+    for (let i = 0; i < offset; i++) {
+      celdas.push('<div class="cal-empty"></div>');
+    }
+    for (let d = 1; d <= diasMes; d++) {
+      const fIso = `${anio}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const cant = conteoPorDia[fIso] || 0;
+      const clsEstado = cant > 0 ? 'ocupado' : 'libre';
+      const clsSel = fechaTurnoSel === fIso ? ' sel' : '';
+      const clsHoy = hoy === fIso ? ' hoy' : '';
+      celdas.push(`
+        <button type="button" class="cal-day ${clsEstado}${clsSel}${clsHoy}" data-cal-dia="${fIso}" title="${cant > 0 ? `${cant} turno(s)` : 'Día libre'}">
+          <span class="cal-num">${d}</span>
+          ${cant > 0 ? `<span class="cal-cnt">${cant} ${cant === 1 ? 'turno' : 'turnos'}</span>` : ''}
+        </button>
+      `);
+    }
+    grid.innerHTML = celdas.join('');
+  }
+
+  function renderTablaTurnos() {
+    const tb = document.getElementById('tbTurnos');
+    const txtSel = document.getElementById('txtDiaTurnosSel');
+    const btnVerTodos = document.getElementById('btnVerTodosTurnosMes');
+
+    const lista = fechaTurnoSel
+      ? turnosMesCache.filter((t) => t.fecha === fechaTurnoSel)
+      : turnosMesCache;
+
+    if (txtSel) {
+      if (fechaTurnoSel) {
+        const [y, m, d] = fechaTurnoSel.split('-');
+        txtSel.textContent = `Mostrando turnos del ${d}/${m}/${y} (${lista.length})`;
+      } else {
+        txtSel.textContent = `Mostrando todos los turnos del mes (${lista.length})`;
+      }
+    }
+    if (btnVerTodos) {
+      btnVerTodos.style.display = fechaTurnoSel ? 'inline-block' : 'none';
+    }
+
+    tb.innerHTML = Array.isArray(lista) && lista.length
+      ? lista
+          .map((t) => {
+            const waTag = t.recordatorio_enviado
+              ? '<span class="badge badge-teal" title="Aviso enviado por Bot">✓ Avisado WA</span>'
+              : '';
+            return `<tr>
+          <td>${esc(t.fecha)}</td>
+          <td><strong>${esc(t.hora)}</strong></td>
+          <td><strong>${esc(t.mascota_nombre)}</strong></td>
+          <td>${esc(t.dueno_nombre)}</td>
+          <td>${esc(t.telefono)} ${waTag}</td>
+          <td>${esc(t.motivo || '-')}</td>
+          <td><strong>${esc(t.estado)}</strong></td>
+          <td>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm" style="background:#16a34a" data-wa-turno="${esc(t.id)}">WhatsApp</button>
+              <button type="button" class="btn btn-sec btn-sm" data-edit-turno="${esc(t.id)}">Editar / Reprog.</button>
+              <button type="button" class="btn btn-sm btn-vino" data-te="${esc(t.id)}" data-est="VINO">Vino</button>
+              <button type="button" class="btn btn-sm btn-novino" data-te="${esc(t.id)}" data-est="NO_VINO">No vino</button>
+              <button type="button" class="btn btn-del btn-sm" data-td="${esc(t.id)}">Borrar</button>
+            </div>
+          </td>
+        </tr>`;
+          })
+          .join('')
+      : `<tr><td colspan='8'>${fechaTurnoSel ? 'Sin turnos para el día seleccionado.' : 'Sin turnos en el mes seleccionado.'}</td></tr>`;
+  }
+
   async function cargarTurnos() {
     const vetId = getVetId();
     if (!vetId) return;
     const mes = document.getElementById('mTurnos').value;
+    if (fechaTurnoSel && mes && !fechaTurnoSel.startsWith(mes)) {
+      fechaTurnoSel = null;
+    }
     const tb = document.getElementById('tbTurnos');
     try {
       const r = await apiFetch(`/api/vet/${vetId}/turnos` + (mes ? `?mes=${encodeURIComponent(mes)}` : ''));
       const rows = await r.json();
-      tb.innerHTML = Array.isArray(rows) && rows.length
-        ? rows
-            .map((t) => {
-              const waTag = t.recordatorio_enviado
-                ? '<span class="badge badge-teal" title="Aviso enviado por Bot">✓ Avisado WA</span>'
-                : '';
-              return `<tr>
-            <td>${esc(t.fecha)}</td>
-            <td><strong>${esc(t.hora)}</strong></td>
-            <td><strong>${esc(t.mascota_nombre)}</strong></td>
-            <td>${esc(t.dueno_nombre)}</td>
-            <td>${esc(t.telefono)} ${waTag}</td>
-            <td>${esc(t.motivo || '-')}</td>
-            <td><strong>${esc(t.estado)}</strong></td>
-            <td>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-sm" style="background:#16a34a" data-wa-turno="${esc(t.id)}">WhatsApp</button>
-                <button type="button" class="btn btn-sm btn-vino" data-te="${esc(t.id)}" data-est="VINO">Vino</button>
-                <button type="button" class="btn btn-sm btn-novino" data-te="${esc(t.id)}" data-est="NO_VINO">No vino</button>
-                <button type="button" class="btn btn-del btn-sm" data-td="${esc(t.id)}">Borrar</button>
-              </div>
-            </td>
-          </tr>`;
-            })
-            .join('')
-        : "<tr><td colspan='8'>Sin turnos en el mes seleccionado.</td></tr>";
+      turnosMesCache = Array.isArray(rows) ? rows : [];
+      renderCalendarioTurnos();
+      renderTablaTurnos();
     } catch (_) {
       tb.innerHTML = "<tr><td colspan='8'>Error al cargar turnos.</td></tr>";
     }
@@ -2197,7 +2270,40 @@
   document.getElementById('tFecha').value = hoyLocal();
   document.getElementById('mTurnos').value = hoyLocal().slice(0, 7);
   document.getElementById('btnFiltTurno').addEventListener('click', cargarTurnos);
-  document.getElementById('mTurnos').addEventListener('change', cargarTurnos);
+  document.getElementById('mTurnos').addEventListener('change', () => {
+    fechaTurnoSel = null;
+    cargarTurnos();
+  });
+  document.getElementById('btnMesPrev')?.addEventListener('click', () => {
+    const [y, m] = (document.getElementById('mTurnos').value || hoyLocal().slice(0, 7)).split('-').map(Number);
+    const dt = new Date(y, m - 2, 1);
+    document.getElementById('mTurnos').value = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    fechaTurnoSel = null;
+    cargarTurnos();
+  });
+  document.getElementById('btnMesNext')?.addEventListener('click', () => {
+    const [y, m] = (document.getElementById('mTurnos').value || hoyLocal().slice(0, 7)).split('-').map(Number);
+    const dt = new Date(y, m, 1);
+    document.getElementById('mTurnos').value = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    fechaTurnoSel = null;
+    cargarTurnos();
+  });
+  document.getElementById('btnVerTodosTurnosMes')?.addEventListener('click', () => {
+    fechaTurnoSel = null;
+    renderCalendarioTurnos();
+    renderTablaTurnos();
+  });
+  document.getElementById('calTurnosGrid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cal-dia]');
+    if (!btn) return;
+    const dia = btn.getAttribute('data-cal-dia');
+    fechaTurnoSel = fechaTurnoSel === dia ? null : dia;
+    if (fechaTurnoSel) {
+      document.getElementById('tFecha').value = fechaTurnoSel;
+    }
+    renderCalendarioTurnos();
+    renderTablaTurnos();
+  });
 
   document.getElementById('fTurno').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2214,7 +2320,37 @@
     }
     setMsg('msgTurno', d.mensaje || 'Turno agendado.');
     e.target.reset();
-    document.getElementById('tFecha').value = hoyLocal();
+    document.getElementById('tFecha').value = fechaTurnoSel || hoyLocal();
+    cargarTurnos();
+    cargarResumenDia();
+  });
+
+  const modalEditTurno = document.getElementById('modalEditTurno');
+  document.getElementById('btnCerrarEditTurno')?.addEventListener('click', () => modalEditTurno.classList.remove('open'));
+  modalEditTurno?.addEventListener('click', (e) => { if (e.target === modalEditTurno) modalEditTurno.classList.remove('open'); });
+  document.getElementById('fEditTurno')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setMsg('msgEditTurno', '');
+    const id = document.getElementById('etId').value;
+    const payload = {
+      fecha: document.getElementById('etFecha').value,
+      hora: document.getElementById('etHora').value,
+      mascota_nombre: document.getElementById('etMascota').value.trim(),
+      dueno_nombre: document.getElementById('etDueno').value.trim(),
+      telefono: document.getElementById('etTelefono').value.trim(),
+      estado: document.getElementById('etEstado').value,
+      motivo: document.getElementById('etMotivo').value.trim()
+    };
+    const r = await apiFetch(`/api/turnos/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setMsg('msgEditTurno', d.error || 'No se pudo actualizar el turno.', true);
+      return;
+    }
+    modalEditTurno.classList.remove('open');
     cargarTurnos();
     cargarResumenDia();
   });
@@ -2223,6 +2359,22 @@
     const bWa = e.target.closest('[data-wa-turno]');
     if (bWa) {
       enviarRecordatorioTurno(bWa.dataset.waTurno);
+      return;
+    }
+    const bEdit = e.target.closest('[data-edit-turno]');
+    if (bEdit) {
+      const t = turnosMesCache.find((x) => String(x.id) === String(bEdit.dataset.editTurno));
+      if (!t) return;
+      document.getElementById('etId').value = t.id;
+      document.getElementById('etFecha').value = t.fecha || '';
+      document.getElementById('etHora').value = t.hora || '';
+      document.getElementById('etMascota').value = t.mascota_nombre || '';
+      document.getElementById('etDueno').value = t.dueno_nombre || '';
+      document.getElementById('etTelefono').value = t.telefono || '';
+      document.getElementById('etEstado').value = t.estado || 'PENDIENTE';
+      document.getElementById('etMotivo').value = t.motivo || '';
+      setMsg('msgEditTurno', '');
+      modalEditTurno.classList.add('open');
       return;
     }
     const bEst = e.target.closest('[data-te]');

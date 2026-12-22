@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#0f766e" />
+  <script>if (new Date().getMonth() !== 11) document.documentElement.classList.add('xmas-off');</script>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #eef3f2; color: #1e293b; }
@@ -87,6 +88,25 @@
     .btn-soporte { background: #ffffff; color: #0b3954; font-weight: 800; letter-spacing: 0.3px; }
     .btn-soporte:hover { background: #f0f9ff; }
 
+    /* Almanaque de Turnos */
+    .cal-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .cal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .cal-legend { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #475569; flex-wrap: wrap; }
+    .cal-leg-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: middle; margin-right: 4px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-dow { text-align: center; font-size: 11px; font-weight: 800; color: #64748b; padding: 4px 0; text-transform: uppercase; }
+    .cal-day { min-height: 58px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 5px 6px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; transition: all 0.12s; text-align: left; }
+    .cal-day.libre { background: #ffffff; color: #334155; }
+    .cal-day.libre:hover { border-color: #0b3954; background: #f8fafc; }
+    .cal-day.ocupado { background: #cbd5e1; border-color: #94a3b8; color: #0f172a; }
+    .cal-day.ocupado:hover { background: #94a3b8; color: #fff; }
+    .cal-day.sel { outline: 2px solid #0b3954; outline-offset: 1px; box-shadow: 0 2px 8px rgba(11,57,84,0.2); }
+    .cal-day.hoy .cal-num { text-decoration: underline; color: #0f766e; }
+    .cal-num { font-size: 13px; font-weight: 800; line-height: 1; }
+    .cal-cnt { font-size: 10.5px; font-weight: 700; background: #0f172a; color: #fff; border-radius: 999px; padding: 2px 6px; align-self: flex-start; }
+    .cal-empty { min-height: 58px; }
+    @media (max-width: 640px) { .cal-day { min-height: 46px; padding: 4px; } .cal-cnt { font-size: 9.5px; padding: 1px 4px; } }
+
     /* Decoración Navideña Lateral en Panel Cliente (sin tapar pestañas ni contenido) */
     .topbar { position: relative; }
     .xmas-pill {
@@ -156,6 +176,9 @@
       88% { opacity: 0.65; }
       100% { transform: translateY(105vh) translateX(22px) rotate(360deg); opacity: 0; }
     }
+    .xmas-off .xmas-snow-app,
+    .xmas-off .xmas-side-deco,
+    .xmas-off .xmas-pill { display: none !important; }
 
     /* Modales */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.52); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
@@ -667,11 +690,24 @@
 
       <div class="panel">
         <div class="panel-head">
-          <h2>Turnos agendados</h2>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <h2>Almanaque y Turnos agendados</h2>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-sec btn-sm" id="btnMesPrev">◀</button>
             <input type="month" id="mTurnos" />
+            <button type="button" class="btn btn-sec btn-sm" id="btnMesNext">▶</button>
             <button type="button" class="btn btn-sm" id="btnFiltTurno">Filtrar</button>
+            <button type="button" class="btn btn-sec btn-sm" id="btnVerTodosTurnosMes" style="display:none">Ver todo el mes</button>
           </div>
+        </div>
+        <div class="cal-box">
+          <div class="cal-toolbar">
+            <div class="cal-legend">
+              <span><i class="cal-leg-dot" style="background:#ffffff"></i>Día libre</span>
+              <span><i class="cal-leg-dot" style="background:#cbd5e1"></i>Día con turnos (clic para ver)</span>
+            </div>
+            <div id="txtDiaTurnosSel" style="font-size:13px;font-weight:700;color:#0b3954">Mostrando todos los turnos del mes</div>
+          </div>
+          <div class="cal-grid" id="calTurnosGrid"></div>
         </div>
         <div class="tbl-wrap">
           <table>
@@ -986,6 +1022,36 @@
         <span id="msgCompraStock" class="msg-line" style="margin:0;margin-right:auto"></span>
         <button type="button" class="btn" id="btnConfirmarCompraStock">Sumar todo al Stock</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR / REPROGRAMAR TURNO -->
+  <div class="modal-backdrop" id="modalEditTurno" aria-hidden="true">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mEditTurnoTitulo">
+      <div class="modal-head">
+        <h3 id="mEditTurnoTitulo">Editar / Reprogramar turno</h3>
+        <button type="button" class="btn btn-sec btn-sm" id="btnCerrarEditTurno">Cerrar</button>
+      </div>
+      <form id="fEditTurno" class="form-grid" style="grid-template-columns:1fr 1fr">
+        <input type="hidden" id="etId" />
+        <div class="field"><label>Fecha *</label><input type="date" id="etFecha" required /></div>
+        <div class="field"><label>Hora *</label><input type="time" id="etHora" required /></div>
+        <div class="field"><label>Mascota *</label><input id="etMascota" required /></div>
+        <div class="field"><label>Dueño *</label><input id="etDueno" required /></div>
+        <div class="field"><label>Teléfono *</label><input id="etTelefono" required /></div>
+        <div class="field"><label>Estado</label>
+          <select id="etEstado">
+            <option value="PENDIENTE">PENDIENTE</option>
+            <option value="VINO">VINO</option>
+            <option value="NO_VINO">NO_VINO</option>
+          </select>
+        </div>
+        <div class="field" style="grid-column:1 / -1"><label>Motivo</label><input id="etMotivo" /></div>
+        <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:8px">
+          <button type="submit" class="btn">Guardar cambios</button>
+        </div>
+      </form>
+      <div id="msgEditTurno" class="msg-line"></div>
     </div>
   </div>
 
