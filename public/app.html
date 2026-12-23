@@ -88,24 +88,28 @@
     .btn-soporte { background: #ffffff; color: #0b3954; font-weight: 800; letter-spacing: 0.3px; }
     .btn-soporte:hover { background: #f0f9ff; }
 
-    /* Almanaque de Turnos */
-    .cal-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
-    .cal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-    .cal-legend { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #475569; flex-wrap: wrap; }
-    .cal-leg-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: middle; margin-right: 4px; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-    .cal-dow { text-align: center; font-size: 11px; font-weight: 800; color: #64748b; padding: 4px 0; text-transform: uppercase; }
-    .cal-day { min-height: 58px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 5px 6px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; transition: all 0.12s; text-align: left; }
+    /* Almanaque Compacto de Turnos (estilo calendario de escritorio) */
+    .cal-layout { display: grid; grid-template-columns: 275px 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 960px) { .cal-layout { grid-template-columns: 1fr; } }
+    .tbl-turnos th, .tbl-turnos td { padding: 8px 6px; font-size: 12.5px; }
+    .turnos-actions { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
+    .turnos-actions .btn { padding: 4px 7px; font-size: 11.5px; white-space: nowrap; }
+    .cal-box { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; box-shadow: 0 2px 6px rgba(15,23,42,0.05); }
+    .cal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .cal-legend { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: #475569; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
+    .cal-leg-dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: middle; margin-right: 4px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cal-dow { text-align: center; font-size: 11px; font-weight: 800; color: #64748b; padding: 4px 0; }
+    .cal-day { height: 36px; border-radius: 7px; border: 1px solid #e2e8f0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.12s; position: relative; padding: 0; }
     .cal-day.libre { background: #ffffff; color: #334155; }
     .cal-day.libre:hover { border-color: #0b3954; background: #f8fafc; }
-    .cal-day.ocupado { background: #cbd5e1; border-color: #94a3b8; color: #0f172a; }
-    .cal-day.ocupado:hover { background: #94a3b8; color: #fff; }
-    .cal-day.sel { outline: 2px solid #0b3954; outline-offset: 1px; box-shadow: 0 2px 8px rgba(11,57,84,0.2); }
-    .cal-day.hoy .cal-num { text-decoration: underline; color: #0f766e; }
-    .cal-num { font-size: 13px; font-weight: 800; line-height: 1; }
-    .cal-cnt { font-size: 10.5px; font-weight: 700; background: #0f172a; color: #fff; border-radius: 999px; padding: 2px 6px; align-self: flex-start; }
-    .cal-empty { min-height: 58px; }
-    @media (max-width: 640px) { .cal-day { min-height: 46px; padding: 4px; } .cal-cnt { font-size: 9.5px; padding: 1px 4px; } }
+    .cal-day.ocupado { background: #cbd5e1; border-color: #94a3b8; color: #0f172a; font-weight: 800; }
+    .cal-day.ocupado:hover { background: #94a3b8; color: #ffffff; }
+    .cal-day.sel { background: #0b3954 !important; border-color: #0b3954 !important; color: #ffffff !important; box-shadow: 0 2px 6px rgba(11,57,84,0.28); }
+    .cal-day.hoy:not(.sel) { border: 2px solid #0f766e; }
+    .cal-num { font-size: 13px; font-weight: 700; line-height: 1; }
+    .cal-cnt { font-size: 9px; font-weight: 800; line-height: 1; margin-top: 2px; opacity: 0.85; }
+    .cal-empty { height: 36px; }
 
     /* Decoración Navideña Lateral en Panel Cliente (sin tapar pestañas ni contenido) */
     .topbar { position: relative; }
@@ -699,23 +703,26 @@
             <button type="button" class="btn btn-sec btn-sm" id="btnVerTodosTurnosMes" style="display:none">Ver todo el mes</button>
           </div>
         </div>
-        <div class="cal-box">
-          <div class="cal-toolbar">
+        <div class="cal-layout">
+          <div class="cal-box">
+            <div class="cal-grid" id="calTurnosGrid"></div>
             <div class="cal-legend">
-              <span><i class="cal-leg-dot" style="background:#ffffff"></i>Día libre</span>
-              <span><i class="cal-leg-dot" style="background:#cbd5e1"></i>Día con turnos (clic para ver)</span>
+              <span><i class="cal-leg-dot" style="background:#ffffff"></i>Libre</span>
+              <span><i class="cal-leg-dot" style="background:#cbd5e1"></i>Con turnos</span>
+              <span><i class="cal-leg-dot" style="background:#0b3954;border-color:#0b3954"></i>Seleccionado</span>
             </div>
-            <div id="txtDiaTurnosSel" style="font-size:13px;font-weight:700;color:#0b3954">Mostrando todos los turnos del mes</div>
           </div>
-          <div class="cal-grid" id="calTurnosGrid"></div>
-        </div>
-        <div class="tbl-wrap">
-          <table>
-            <thead>
-              <tr><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Dueño</th><th>Teléfono</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr>
-            </thead>
-            <tbody id="tbTurnos"><tr><td colspan="8">Cargando...</td></tr></tbody>
-          </table>
+          <div>
+            <div id="txtDiaTurnosSel" style="font-size:13px;font-weight:700;color:#0b3954;margin-bottom:8px">Mostrando todos los turnos del mes</div>
+            <div class="tbl-wrap">
+              <table class="tbl-turnos">
+                <thead>
+                  <tr><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Dueño</th><th>Teléfono</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr>
+                </thead>
+                <tbody id="tbTurnos"><tr><td colspan="8">Cargando...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1077,6 +1084,6 @@
   </div>
 
   <script src="/offline_sync.js"></script>
-  <script src="/app.js?v=1.5"></script>
+  <script src="/app.js?v=1.5.2"></script>
 </body>
 </html>

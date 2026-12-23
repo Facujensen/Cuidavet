@@ -2172,7 +2172,7 @@
       conteoPorDia[t.fecha] = (conteoPorDia[t.fecha] || 0) + 1;
     }
 
-    const dows = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const dows = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     const primerDia = new Date(anio, mes - 1, 1);
     const offset = (primerDia.getDay() + 6) % 7; // Lunes = 0
     const diasMes = new Date(anio, mes, 0).getDate();
@@ -2191,7 +2191,7 @@
       celdas.push(`
         <button type="button" class="cal-day ${clsEstado}${clsSel}${clsHoy}" data-cal-dia="${fIso}" title="${cant > 0 ? `${cant} turno(s)` : 'Día libre'}">
           <span class="cal-num">${d}</span>
-          ${cant > 0 ? `<span class="cal-cnt">${cant} ${cant === 1 ? 'turno' : 'turnos'}</span>` : ''}
+          ${cant > 0 ? `<span class="cal-cnt">${cant}</span>` : ''}
         </button>
       `);
     }
@@ -2226,17 +2226,17 @@
               ? '<span class="badge badge-teal" title="Aviso enviado por Bot">✓ Avisado WA</span>'
               : '';
             return `<tr>
-          <td>${esc(t.fecha)}</td>
-          <td><strong>${esc(t.hora)}</strong></td>
+          <td style="white-space:nowrap">${esc(t.fecha)}</td>
+          <td style="white-space:nowrap"><strong>${esc(t.hora)}</strong></td>
           <td><strong>${esc(t.mascota_nombre)}</strong></td>
           <td>${esc(t.dueno_nombre)}</td>
-          <td>${esc(t.telefono)} ${waTag}</td>
+          <td style="white-space:nowrap">${esc(t.telefono)} ${waTag}</td>
           <td>${esc(t.motivo || '-')}</td>
           <td><strong>${esc(t.estado)}</strong></td>
           <td>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <div class="turnos-actions">
               <button type="button" class="btn btn-sm" style="background:#16a34a" data-wa-turno="${esc(t.id)}">WhatsApp</button>
-              <button type="button" class="btn btn-sec btn-sm" data-edit-turno="${esc(t.id)}">Editar / Reprog.</button>
+              <button type="button" class="btn btn-sec btn-sm" data-edit-turno="${esc(t.id)}" title="Editar o reprogramar turno">Editar</button>
               <button type="button" class="btn btn-sm btn-vino" data-te="${esc(t.id)}" data-est="VINO">Vino</button>
               <button type="button" class="btn btn-sm btn-novino" data-te="${esc(t.id)}" data-est="NO_VINO">No vino</button>
               <button type="button" class="btn btn-del btn-sm" data-td="${esc(t.id)}">Borrar</button>
