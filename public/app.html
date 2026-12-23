@@ -89,11 +89,12 @@
     .btn-soporte:hover { background: #f0f9ff; }
 
     /* Almanaque Compacto de Turnos (estilo calendario de escritorio) */
-    .cal-layout { display: grid; grid-template-columns: 275px 1fr; gap: 14px; align-items: start; }
+    .cal-layout { display: grid; grid-template-columns: 265px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .cal-layout > div { min-width: 0; }
     @media (max-width: 960px) { .cal-layout { grid-template-columns: 1fr; } }
     .tbl-turnos th, .tbl-turnos td { padding: 8px 6px; font-size: 12.5px; }
-    .turnos-actions { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
-    .turnos-actions .btn { padding: 4px 7px; font-size: 11.5px; white-space: nowrap; }
+    .turnos-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+    .turnos-actions .btn { padding: 4px 7px; font-size: 11px; white-space: nowrap; }
     .cal-box { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; box-shadow: 0 2px 6px rgba(15,23,42,0.05); }
     .cal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
     .cal-legend { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: #475569; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
@@ -717,9 +718,9 @@
             <div class="tbl-wrap">
               <table class="tbl-turnos">
                 <thead>
-                  <tr><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Dueño</th><th>Teléfono</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr>
+                  <tr><th>Fecha</th><th>Hora</th><th>Mascota / Dueño</th><th>Teléfono</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr>
                 </thead>
-                <tbody id="tbTurnos"><tr><td colspan="8">Cargando...</td></tr></tbody>
+                <tbody id="tbTurnos"><tr><td colspan="7">Cargando...</td></tr></tbody>
               </table>
             </div>
           </div>
@@ -1084,6 +1085,6 @@
   </div>
 
   <script src="/offline_sync.js"></script>
-  <script src="/app.js?v=1.5.2"></script>
+  <script src="/app.js?v=1.5.3"></script>
 </body>
 </html>

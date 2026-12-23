@@ -2223,14 +2223,16 @@
       ? lista
           .map((t) => {
             const waTag = t.recordatorio_enviado
-              ? '<span class="badge badge-teal" title="Aviso enviado por Bot">✓ Avisado WA</span>'
+              ? '<br><span class="badge badge-teal" style="font-size:10px;padding:1px 6px;margin-top:2px" title="Aviso enviado por Bot">✓ Avisado WA</span>'
               : '';
+            const fCorta = /^\d{4}-\d{2}-\d{2}$/.test(String(t.fecha || ''))
+              ? `${t.fecha.slice(8, 10)}/${t.fecha.slice(5, 7)}/${t.fecha.slice(2, 4)}`
+              : (t.fecha || '');
             return `<tr>
-          <td style="white-space:nowrap">${esc(t.fecha)}</td>
+          <td style="white-space:nowrap">${esc(fCorta)}</td>
           <td style="white-space:nowrap"><strong>${esc(t.hora)}</strong></td>
-          <td><strong>${esc(t.mascota_nombre)}</strong></td>
-          <td>${esc(t.dueno_nombre)}</td>
-          <td style="white-space:nowrap">${esc(t.telefono)} ${waTag}</td>
+          <td><strong>${esc(t.mascota_nombre)}</strong><br><small style="color:#64748b">${esc(t.dueno_nombre)}</small></td>
+          <td style="white-space:nowrap">${esc(t.telefono)}${waTag}</td>
           <td>${esc(t.motivo || '-')}</td>
           <td><strong>${esc(t.estado)}</strong></td>
           <td>
@@ -2245,7 +2247,7 @@
         </tr>`;
           })
           .join('')
-      : `<tr><td colspan='8'>${fechaTurnoSel ? 'Sin turnos para el día seleccionado.' : 'Sin turnos en el mes seleccionado.'}</td></tr>`;
+      : `<tr><td colspan='7'>${fechaTurnoSel ? 'Sin turnos para el día seleccionado.' : 'Sin turnos en el mes seleccionado.'}</td></tr>`;
   }
 
   async function cargarTurnos() {
