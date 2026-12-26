@@ -145,6 +145,10 @@ async function procesarRecordatoriosPendientes({ dbGet, dbAll, dbRun, ahoraLocal
   if (!veterinariasActivas.length) return { revisados: 0, enviados: 0 };
 
   const { fechaHoy, horaActual } = ahoraLocalParts();
+  // Horario permitido de envío automático: 08:30 a 21:00 (evita enviar mensajes de madrugada)
+  if (horaActual < '08:30' || horaActual >= '21:00') {
+    return { revisados: 0, enviados: 0, fueraDeHorario: true };
+  }
   const ahoraTs = parseTurnoTimestampUTC(fechaHoy, horaActual);
   if (!ahoraTs) return { revisados: 0, enviados: 0 };
 
