@@ -563,19 +563,22 @@
               const monto = Number(x.monto_atencion || 0);
               const puedeComp = (cob === 'EFECTIVO' || cob === 'TRANSFERENCIA') && monto > 0;
               const btnsComp = puedeComp
-                ? `<button type="button" class="btn btn-sm" data-hc-comp="${esc(x.id)}" data-tipo="COMP_X" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Comp. X</button>
-                   <button type="button" class="btn btn-sm" style="background:#1d4ed8" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>`
+                ? `<button type="button" class="btn btn-sm" style="padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-comp="${esc(x.id)}" data-tipo="COMP_X" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Comp. X</button>
+                   <button type="button" class="btn btn-sm" style="background:#1d4ed8;padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>`
                 : '';
-              const btns = `<div style="display:flex;gap:5px;flex-wrap:wrap">
-                <button type="button" class="btn btn-sec btn-sm" data-hc-edit="${esc(x.id)}">Editar</button>
+              const btns = `<div style="display:flex;gap:4px;align-items:center;flex-wrap:nowrap">
+                <button type="button" class="btn btn-sec btn-sm" style="padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-edit="${esc(x.id)}">Editar</button>
                 ${btnsComp}
               </div>`;
+              const fHistCorta = /^\d{4}-\d{2}-\d{2}$/.test(String(x.fecha || ''))
+                ? `${x.fecha.slice(8, 10)}/${x.fecha.slice(5, 7)}/${x.fecha.slice(2, 4)}`
+                : (x.fecha || '');
               return `<tr>
-                <td>${esc(x.fecha)}</td>
-                <td><span class="badge badge-teal">${esc(x.tipo_registro)}</span></td>
+                <td style="white-space:nowrap">${esc(fHistCorta)}</td>
+                <td style="white-space:nowrap"><span class="badge badge-teal">${esc(x.tipo_registro)}</span></td>
                 <td>${esc(x.detalle)}</td>
-                <td><strong>${fmtPesos(monto)}</strong></td>
-                <td>${badgeCobro(x.cobrado_en)}</td>
+                <td style="white-space:nowrap"><strong>${fmtPesos(monto)}</strong></td>
+                <td style="white-space:nowrap">${badgeCobro(x.cobrado_en)}</td>
                 <td>${btns}</td>
               </tr>`;
             })
@@ -2966,7 +2969,7 @@
       return;
     }
 
-    const waUrl = `https://wa.me/5493775493128?text=${encodeURIComponent(
+    const waUrl = `https://wa.me/5493775476101?text=${encodeURIComponent(
       `Hola Facundo, te escribo desde ${vet ? vet.nombre_veterinaria : 'mi veterinaria'} para renovar la licencia mensual de CuidaVet (vence ${alerta.fecha_vencimiento}).`
     )}`;
 

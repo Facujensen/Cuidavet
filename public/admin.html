@@ -236,6 +236,22 @@
     </section>
 
     <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2 style="margin:0;">Respaldo de Seguridad (Base de Datos y Configuración)</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:#64748b;">
+            Descargá una copia de respaldo completa de todas las veterinarias, clientes, pacientes, turnos, stock, ventas y configuraciones guardadas en el servidor.
+          </p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btnBackupDb" class="btn-primary">⬇ Descargar Base de Datos (.sqlite)</button>
+          <button type="button" id="btnBackupJson" class="btn-secondary">⬇ Exportar Respaldo Completo (.json)</button>
+        </div>
+      </div>
+      <div id="msgBackup" style="margin-top:8px;font-size:13px;font-weight:600;color:#0f766e;"></div>
+    </section>
+
+    <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
         <div>
           <h2 style="margin:0;">Bot Global de WhatsApp — Recordatorios Automáticos de Turnos</h2>
@@ -289,7 +305,7 @@
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;">
           <button type="submit" class="btn-primary">Guardar Bot Global</button>
-          <input id="admWaTelTest" placeholder="Ej: 3775493128" style="width:180px;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;" />
+          <input id="admWaTelTest" placeholder="Ej: 3775476101" style="width:180px;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;" />
           <button type="button" id="btnProbarBotGlobal" class="btn-sm" style="padding:10px 14px;background:#0284c7;color:#fff;border-color:#0284c7;">Probar envío</button>
           <span class="msg" id="msgBotGlobal" style="margin:0;"></span>
         </div>
@@ -1171,6 +1187,49 @@
       msg.style.color = '#0f766e';
       msg.textContent = d.mensaje || 'Prueba enviada.';
       cargarBotGlobal();
+    });
+
+    async function descargarBackup(url, nombreFallback, boton) {
+      const msg = document.getElementById('msgBackup');
+      const txtOrig = boton.textContent;
+      boton.disabled = true;
+      boton.textContent = 'Generando respaldo...';
+      msg.style.color = '#334155';
+      msg.textContent = 'Preparando archivo de respaldo...';
+      try {
+        const r = await fetch(url);
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          throw new Error(d.error || 'No se pudo descargar el respaldo.');
+        }
+        const blob = await r.blob();
+        const disp = r.headers.get('Content-Disposition') || '';
+        const m = disp.match(/filename="?([^"]+)"?/i);
+        const filename = (m && m[1]) || nombreFallback;
+        const link = document.createElement('a');
+        const objUrl = URL.createObjectURL(blob);
+        link.href = objUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(objUrl);
+        msg.style.color = '#0f766e';
+        msg.textContent = `Respaldo descargado: ${filename}`;
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message || 'Error al descargar respaldo.';
+      } finally {
+        boton.disabled = false;
+        boton.textContent = txtOrig;
+      }
+    }
+
+    document.getElementById('btnBackupDb').addEventListener('click', (e) => {
+      descargarBackup('/api/admin/backup/db', 'cuidavet_backup.sqlite', e.currentTarget);
+    });
+    document.getElementById('btnBackupJson').addEventListener('click', (e) => {
+      descargarBackup('/api/admin/backup/completo', 'cuidavet_respaldo_completo.json', e.currentTarget);
     });
 
     cargarVeterinarias();

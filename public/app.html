@@ -423,7 +423,7 @@
           <div class="field"><label>Monto ($)</label><input type="number" step="0.01" min="0" name="monto_atencion" value="0" /></div>
           <div class="field"><label>Cobro</label><select name="cobrado_en"><option value="NO_COBRADO">No cobrado</option><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option><option value="CUENTA_CORRIENTE">Cuenta corriente</option></select></div>
           <div class="field"><label>Peso actual</label><input name="peso_actualizado" /></div>
-          <div class="field" style="grid-column:span 2"><label>Detalle *</label><input name="detalle" id="hDetalle" required /></div>
+          <div class="field" style="grid-column:1 / -2"><label>Detalle *</label><input name="detalle" id="hDetalle" placeholder="Ej: Vacuna séxtuple, control post-operatorio..." required /></div>
           <div class="field" style="align-self:end"><button type="submit" class="btn">Agregar registro</button></div>
         </form>
         <div id="msgHist" class="msg-line"></div>
@@ -873,7 +873,7 @@
               <strong>🔒 Configuración Fiscal Bloqueada por Seguridad</strong><br>
               <span>Los datos de Facturación Electrónica ya fueron guardados y bloqueados para evitar modificaciones accidentales. Si necesitás realizar cambios, solicitá permiso al Administrador.</span>
             </div>
-            <a href="https://wa.me/5493775493128?text=Hola%20Facundo%2C%20necesito%20solicitar%20el%20desbloqueo%20de%20la%20configuraci%C3%B3n%20ARCA%20de%20mi%20veterinaria%20en%20CuidaVet." target="_blank" rel="noopener" class="btn btn-sm" style="background:#1d4ed8;text-decoration:none">Solicitar desbloqueo al Administrador</a>
+            <a href="https://wa.me/5493775476101?text=Hola%20Facundo%2C%20necesito%20solicitar%20el%20desbloqueo%20de%20la%20configuraci%C3%B3n%20ARCA%20de%20mi%20veterinaria%20en%20CuidaVet." target="_blank" rel="noopener" class="btn btn-sm" style="background:#1d4ed8;text-decoration:none">Solicitar desbloqueo al Administrador</a>
           </div>
 
           <div class="form-grid" style="margin-bottom:12px">
@@ -990,14 +990,14 @@
           <div class="modal-lbl">Contacto</div>
           <div class="modal-val">Facundo Jensen</div>
           <div class="modal-lbl">Teléfono</div>
-          <div class="modal-val"><a href="tel:3775493128" style="color:#0f766e;text-decoration:none">3775493128</a></div>
+          <div class="modal-val"><a href="tel:3775476101" style="color:#0f766e;text-decoration:none">3775476101</a></div>
           <div class="modal-lbl">Email</div>
           <div class="modal-val"><a href="mailto:Facundo.jensen92@gmail.com" style="color:#0f766e;text-decoration:none">Facundo.jensen92@gmail.com</a></div>
           <div class="modal-lbl">Horarios</div>
           <div class="modal-val">Lunes a Viernes de 09:00 a 20:00 hs<br>Sábados de 09:00 a 12:00 hs</div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
-          <a href="https://wa.me/5493775493128" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none">WhatsApp</a>
+          <a href="https://wa.me/5493775476101" target="_blank" rel="noopener" class="btn btn-sm" style="text-decoration:none">WhatsApp</a>
           <button type="button" class="btn btn-sec btn-sm" id="btnOkSoporte">Cerrar</button>
         </div>
       </div>
@@ -1116,7 +1116,7 @@
   </div>
 
   <script src="/offline_sync.js"></script>
-  <script src="/app.js?v=2.0.1"></script>
+  <script src="/app.js?v=2.0.3"></script>
   <script>
     (function () {
       const btnT = document.getElementById('btnAppTheme');
