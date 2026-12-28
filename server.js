@@ -23,7 +23,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { firmarToken, requerirAuth } = require('./jwt_auth');
-const { dbRun, dbGet, dbAll, initDb } = require('./database');
+const { dbPath, dbRun, dbGet, dbAll, initDb } = require('./database');
 const { enviarRecuperacionPassword, enviarConsultaComercial, enviarBienvenidaVeterinaria } = require('./mailer');
 const { validarCuit, normalizarCondicionIva, determinarTipoComprobante, determinarDocumentoReceptor, emitirComprobante } = require('./afip_arca');
 const {
@@ -923,6 +923,66 @@ app.delete('/api/admin/veterinarias/:id', requerirAuth(['admin']), async (req, r
   } catch (err) {
     console.error('Error al eliminar veterinaria:', err);
     res.status(500).json({ ok: false, error: 'Error al eliminar la veterinaria.' });
+  }
+});
+
+// Respaldo de Seguridad (Base de Datos SQLite y Exportación Completa JSON)
+app.get('/api/admin/backup/db', requerirAuth(['admin']), async (req, res) => {
+  try {
+    await dbRun('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => {});
+    if (!fs.existsSync(dbPath)) {
+      return res.status(404).json({ error: 'Archivo de base de datos no encontrado.' });
+    }
+    res.download(dbPath, `cuidavet_backup_${hoyISO()}.sqlite`);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al generar el respaldo de la base de datos.' });
+  }
+});
+
+app.get('/api/admin/backup/completo', requerirAuth(['admin']), async (req, res) => {
+  try {
+    const tablas = [
+      'veterinarias',
+      'config_veterinaria',
+      'config_global',
+      'clientes',
+      'pacientes',
+      'historia_clinica',
+      'productos',
+      'ventas',
+      'cuenta_corriente',
+      'cierres_caja',
+      'pagos_realizados',
+      'turnos',
+      'comprobantes_emitidos',
+      'whatsapp_logs',
+      'auditoria_correcciones'
+    ];
+    const datos = {};
+    for (const t of tablas) {
+      datos[t] = await dbAll(`SELECT * FROM ${t}`).catch(() => []);
+    }
+    const payload = {
+      sistema: 'CuidaVet',
+      version: '2.1',
+      exportado_en: ahoraFechaHoraLocal(),
+      db_path: dbPath,
+      entorno: {
+        tiene_jwt_secret: Boolean(process.env.JWT_SECRET),
+        tiene_resend_api_key: Boolean(process.env.RESEND_API_KEY),
+        resend_from: process.env.RESEND_FROM || '',
+        tiene_smtp: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
+        tiene_gemini_api_key: Boolean(process.env.GEMINI_API_KEY),
+        timezone: APP_TZ
+      },
+      tablas: datos
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="cuidavet_respaldo_completo_${hoyISO()}.json"`);
+    res.send(jsonStr);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al exportar respaldo completo.' });
   }
 });
 

@@ -9,7 +9,7 @@ function normalizarTelefonoWhatsApp(telRaw) {
   if (d.startsWith('00')) d = d.slice(2);
   if (d.startsWith('0')) d = d.slice(1);
 
-  // Celular argentino de 10 dígitos (ej: 3775493128 -> 5493775493128)
+  // Celular argentino de 10 dígitos (ej: 3775476101 -> 5493775476101)
   if (d.length === 10 && !d.startsWith('54')) {
     return '549' + d;
   }
@@ -17,7 +17,7 @@ function normalizarTelefonoWhatsApp(telRaw) {
   if (d.length === 12 && d.startsWith('54') && !d.startsWith('549')) {
     return '549' + d.slice(2);
   }
-  // Si pusieron 15 adelante en número local con característica (ej. 377515493128 -> 12 dígitos sin 54)
+  // Si pusieron 15 adelante en número local con característica (ej. 377515476101 -> 12 dígitos sin 54)
   if (d.length === 12 && !d.startsWith('54')) {
     const sin15 = d.replace(/^(\d{2,4})15(\d{6,8})$/, '$1$2');
     if (sin15.length === 10) return '549' + sin15;
