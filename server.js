@@ -24,7 +24,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { firmarToken, requerirAuth } = require('./jwt_auth');
 const { dbRun, dbGet, dbAll, initDb } = require('./database');
-const { enviarRecuperacionPassword, enviarConsultaComercial } = require('./mailer');
+const { enviarRecuperacionPassword, enviarConsultaComercial, enviarBienvenidaVeterinaria } = require('./mailer');
 const { validarCuit, normalizarCondicionIva, determinarTipoComprobante, determinarDocumentoReceptor, emitirComprobante } = require('./afip_arca');
 const {
   DEFAULT_TEMPLATE,
@@ -462,6 +462,131 @@ app.post('/api/login', async (req, res) => {
   } catch (err) {
     console.error('Error en /api/login:', err);
     res.status(500).json({ error: 'Error de servidor.' });
+  }
+});
+
+// Auto-registro público paso a paso (prueba gratis 15 días)
+app.get('/api/registro-negocio/disponible', async (req, res) => {
+  try {
+    const usuario = String(req.query.usuario || '').trim();
+    if (!usuario || usuario.length < 3) {
+      return res.json({ disponible: false, motivo: 'El usuario debe tener al menos 3 caracteres.' });
+    }
+    const existe = await dbGet('SELECT id FROM veterinarias WHERE LOWER(usuario) = LOWER(?)', [usuario]);
+    res.json({ disponible: !existe });
+  } catch (_) {
+    res.json({ disponible: true });
+  }
+});
+
+app.post('/api/registro-negocio', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const telefono = String(b.telefono || '').trim();
+    const email = String(b.email || '').trim();
+    const nombre = String(b.nombre || '').trim();
+    const apellido = String(b.apellido || '').trim();
+    const nombre_veterinaria = String(b.nombre_veterinaria || '').trim();
+    const direccion = String(b.direccion || '').trim() || 'Sin especificar';
+    const usuario = String(b.usuario || '').trim();
+    const password = String(b.password || '');
+    const cargaInicial = Boolean(b.carga_inicial);
+
+    if (!telefono || !email || !nombre || !nombre_veterinaria || !usuario || password.length < 4) {
+      return res.status(400).json({ error: 'Completá todos los pasos (contraseña mínimo 4 caracteres).' });
+    }
+
+    const existe = await dbGet('SELECT id FROM veterinarias WHERE LOWER(usuario) = LOWER(?)', [usuario]);
+    if (existe) {
+      return res.status(400).json({ error: 'Ese usuario ya existe. Elegí otro nombre de usuario.' });
+    }
+
+    const hoy = hoyISO();
+    const [yy, mm, dd] = hoy.split('-').map(Number);
+    const dtFin = new Date(Date.UTC(yy, mm - 1, dd) + 15 * 86400000);
+    const fechaVenc = dtFin.toISOString().slice(0, 10);
+    const hash = bcrypt.hashSync(password, 10);
+
+    const r = await dbRun(
+      `INSERT INTO veterinarias
+        (nombre_veterinaria, nombre, apellido, dni, direccion, telefono, email, usuario, password_hash,
+         tipo_licencia, pago_validado, activo, fecha_vencimiento, notas_cobro)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MENSUAL', 1, 1, ?, ?)`,
+      [
+        nombre_veterinaria,
+        nombre,
+        apellido || '-',
+        '-',
+        direccion,
+        telefono,
+        email,
+        usuario,
+        hash,
+        fechaVenc,
+        'Prueba gratis 15 días (auto-registro web)'
+      ]
+    );
+    const vetId = r.lastID;
+
+    await dbRun(
+      `INSERT OR IGNORE INTO config_veterinaria (veterinaria_id, razon_social, domicilio_fiscal, punto_venta)
+       VALUES (?, ?, ?, 1)`,
+      [vetId, nombre_veterinaria, direccion]
+    );
+
+    if (cargaInicial) {
+      const demoProds = [
+        ['Alimento Balanceado Perro Adulto', 'Bolsa 15 kg', 'Alimentos Balanceados', 'Ejemplo', 28000, 39500, 10, 2, 1, 15, 3200],
+        ['Pipeta Antipulgas Perro 10-20 kg', 'Unidad', 'Farmacia', 'Ejemplo', 4200, 6800, 15, 3, 0, 0, 0],
+        ['Vacuna Séxtuple Canina', 'Dosis', 'Vacunas', 'Ejemplo', 7500, 15000, 12, 2, 0, 0, 0],
+        ['Collar Ajustable Paseo', 'Talle M', 'Accesorios', 'Ejemplo', 3100, 5200, 8, 2, 0, 0, 0]
+      ];
+      for (const p of demoProds) {
+        await dbRun(
+          `INSERT INTO productos
+            (veterinaria_id, nombre, presentacion, categoria, marca, precio_compra, precio_venta, cantidad, stock_minimo, se_vende_suelto, kg_por_bolsa, precio_venta_kg)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [vetId, ...p]
+        );
+      }
+    }
+
+    await registrarAccesoVeterinaria(vetId, true);
+    const token = firmarToken({ sub: vetId, vetId, rol: 'veterinaria', usuario });
+
+    const fechaBonita = dtFin.toLocaleDateString('es-AR', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+    enviarBienvenidaVeterinaria({
+      nombre: `${nombre}${apellido ? ' ' + apellido : ''}`,
+      nombreVeterinaria: nombre_veterinaria,
+      usuario,
+      email,
+      fechaFinPrueba: fechaBonita
+    }).catch((e) => console.error('Error enviando email bienvenida:', e.message));
+
+    res.status(201).json({
+      ok: true,
+      rol: 'veterinaria',
+      token,
+      veterinaria: {
+        id: vetId,
+        nombre_veterinaria,
+        nombre,
+        apellido: apellido || '-',
+        direccion,
+        telefono,
+        email,
+        tipo_licencia: 'MENSUAL',
+        fecha_vencimiento: fechaVenc
+      }
+    });
+  } catch (err) {
+    console.error('Error en /api/registro-negocio:', err);
+    res.status(500).json({ error: 'No se pudo activar la cuenta en este momento.' });
   }
 });
 
@@ -1776,6 +1901,31 @@ async function emitirComprobanteMovimiento({
 
   return { comprobante, ya_existia: false };
 }
+
+app.put('/api/historia/:id', requerirVetAcceso, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const check = await obtenerRecursoPropio('historia_clinica', id, req.authUser);
+    if (check.error) return res.status(check.status).json({ error: check.error });
+
+    const actual = check.row;
+    const b = req.body || {};
+    const fecha = String(b.fecha || actual.fecha || hoyISO()).trim();
+    const tipo = String(b.tipo_registro || actual.tipo_registro || 'Control').trim();
+    const detalle = String(b.detalle !== undefined ? b.detalle : actual.detalle || '').trim();
+    if (!detalle || !tipo) {
+      return res.status(400).json({ error: 'Completá tipo de registro y detalle.' });
+    }
+
+    await dbRun(
+      'UPDATE historia_clinica SET fecha = ?, tipo_registro = ?, detalle = ? WHERE id = ? AND veterinaria_id = ?',
+      [fecha, tipo, detalle, id, actual.veterinaria_id]
+    );
+    res.json({ ok: true, mensaje: 'Registro clínico actualizado.' });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al editar el registro de historia clínica.' });
+  }
+});
 
 app.post('/api/historia/:id/comprobante', requerirVetAcceso, async (req, res) => {
   try {
@@ -3347,7 +3497,7 @@ initDb()
         const dtAyer = new Date(Date.UTC(y, m - 1, d) - 86400000);
         const fechaAyer = dtAyer.toISOString().slice(0, 10);
 
-        const vets = await dbAll("SELECT id FROM veterinarias WHERE estado = 'activa'");
+        const vets = await dbAll('SELECT id FROM veterinarias WHERE activo = 1');
         for (const v of vets) {
           const fechasCheck = [fechaAyer];
           if (horaActual === '23:59') fechasCheck.push(fechaHoy);
