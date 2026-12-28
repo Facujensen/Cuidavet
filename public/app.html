@@ -6,72 +6,183 @@
   <title>CuidaVet — Panel Veterinaria</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#0f766e" />
-  <script>if (new Date().getMonth() !== 11) document.documentElement.classList.add('xmas-off');</script>
+  <meta name="theme-color" content="#0b0b0e" />
+  <script>
+    if (new Date().getMonth() !== 11) document.documentElement.classList.add('xmas-off');
+    if ((localStorage.getItem('cv_tema') || 'dark') === 'light') document.documentElement.classList.add('theme-light');
+  </script>
   <style>
+    :root {
+      --bg: #0b0b0e;
+      --surface: #14151a;
+      --surface-2: #1c1e26;
+      --border: #2a2d38;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.16);
+      --teal: #10b981;
+      --hover: rgba(255, 255, 255, 0.04);
+    }
+    html.theme-light {
+      --bg: #eef3f2;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --teal: #0f766e;
+      --hover: #f1f5f9;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #eef3f2; color: #1e293b; }
-    .topbar { background: linear-gradient(90deg, #0b3954, #165b8a); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(15,23,42,0.14); }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); transition: background 0.2s, color 0.2s; }
+
+    /* Shell Sidebar + Main (estilo Cobrando/SaaS moderno) */
+    .app-shell { display: flex; min-height: 100vh; }
+    .cv-sidebar {
+      width: 256px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 40;
+    }
+    .cv-main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .sb-brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; font-weight: 800; font-size: 1.15rem; color: var(--text); }
+    .sb-brand img { width: 30px; height: 30px; border-radius: 8px; object-fit: cover; }
+    .sb-vet-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+    .sb-vet-name { font-size: 0.88rem; font-weight: 700; color: var(--text); }
+    .sb-vet-loc { font-size: 0.74rem; color: var(--muted); display: block; margin-top: 2px; }
+    .sb-group { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.6px; color: var(--muted); padding: 7px 10px 4px; text-transform: uppercase; }
+    .cv-sidebar .tab {
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.86rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 1px;
+      transition: all 0.14s;
+    }
+    .cv-sidebar .tab:hover { background: var(--hover); color: var(--text); }
+    .cv-sidebar .tab.active { background: var(--accent-soft); color: #60a5fa; font-weight: 700; }
+    html.theme-light .cv-sidebar .tab.active { color: #1d4ed8; }
+    .sb-footer { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+    .sb-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 35; }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      padding: 11px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-menu-mob { display: none; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 1.1rem; cursor: pointer; }
     .brand-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .brand-logo { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
-    .brand { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.3px; }
-    .vet-tag { font-size: 0.9rem; background: rgba(255,255,255,0.18); padding: 3px 10px; border-radius: 999px; font-weight: 600; }
-    .vet-loc { font-size: 0.8rem; color: #bae6fd; font-weight: 600; }
-    .navwrap { background: #ffffff; border-bottom: 1px solid #cbd5e1; padding: 8px 24px; display: flex; gap: 6px; flex-wrap: wrap; }
-    .tab { border: none; background: transparent; color: #475569; padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 0.92rem; cursor: pointer; transition: all 0.15s; }
-    .tab:hover { background: #f1f5f9; color: #0f172a; }
-    .tab.active { background: #ccfbf1; color: #0f766e; }
-    .container { max-width: 1180px; margin: 14px auto; padding: 0 18px 36px; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+    .btn-theme-app { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+
+    .container { width: 100%; max-width: 1160px; margin: 16px auto; padding: 0 18px 36px; }
     .sec { display: none; }
     .sec.active { display: block; }
-    .panel { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
     .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-    .panel-head h2 { margin: 0; font-size: 1.3rem; color: #0f172a; }
+    .panel-head h2 { margin: 0; font-size: 1.25rem; color: var(--text); }
     .kpis { display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
-    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
-    .kpi span { display: block; font-size: 0.8rem; color: #64748b; font-weight: 600; margin-bottom: 4px; }
-    .kpi strong { font-size: 1.25rem; color: #0f172a; }
+    .kpi { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .kpi span { display: block; font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+    .kpi strong { font-size: 1.25rem; color: var(--text); }
     .kpi.clickable { cursor: pointer; transition: transform 0.12s, border-color 0.12s, background 0.12s; }
-    .kpi.clickable:hover { transform: translateY(-1px); border-color: #0f766e; }
-    .kpi.selected { background: #f0fdfa; border-color: #0f766e; box-shadow: 0 0 0 2px rgba(15,118,110,0.14); }
-    .btn { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
-    .btn:hover { background: #115e59; }
+    .kpi.clickable:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .kpi.selected { background: var(--accent-soft); border-color: var(--accent); }
+
+    .btn { background: var(--accent); color: #fff; border: none; border-radius: 9px; padding: 8px 14px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+    .btn:hover { background: #1d4ed8; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-ghost { background: rgba(255,255,255,0.18); color: #fff; }
-    .btn-ghost:hover { background: rgba(255,255,255,0.28); }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--hover); }
     .btn-sm { padding: 6px 11px; font-size: 0.82rem; }
-    .btn-sec { background: #475569; color: #fff; }
-    .btn-sec:hover { background: #334155; }
+    .btn-sec { background: #334155; color: #fff; }
+    .btn-sec:hover { background: #475569; }
     .btn-del { background: #b91c1c; color: #fff; }
     .btn-del:hover { background: #991b1b; }
     .btn-vino { background: #0f766e; color: #fff; }
     .btn-novino { background: #b45309; color: #fff; }
     .btn-novino:hover { background: #92400e; }
-    input[type="date"], input[type="month"] { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; color: #0f172a; background: #fff; }
+    .btn-soporte { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); font-weight: 700; }
+
+    input[type="date"], input[type="month"], input[type="time"] { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.88rem; color: var(--text); background: var(--surface-2); }
     .tbl-wrap { overflow-x: auto; }
-    .tbl-scroll-10 { max-height: 460px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .tbl-scroll-10 { max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
-    th { background: #f8fafc; color: #334155; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.3px; position: sticky; top: 0; z-index: 1; }
-    tbody tr:hover { background: #f8fafc; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; color: var(--text); }
+    th { background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.3px; position: sticky; top: 0; z-index: 1; }
+    tbody tr:hover { background: var(--hover); }
     .tbl-row-btn { cursor: pointer; }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-    .field label { display: block; font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
-    .field input, .field select, input.search-inp { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; color: #0f172a; background: #fff; }
-    .field input:focus, .field select:focus, input.search-inp:focus { outline: none; border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,0.14); }
+    .field label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select, .field textarea, input.search-inp { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; color: var(--text); background: var(--surface-2); }
+    .field input:focus, .field select:focus, input.search-inp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.18); }
     input.search-inp { width: 250px; max-width: 100%; }
-    .msg-line { margin-top: 10px; font-size: 0.88rem; font-weight: 600; color: #0f766e; min-height: 18px; }
-    .msg-line.err { color: #b91c1c; }
+    .msg-line { margin-top: 10px; font-size: 0.88rem; font-weight: 600; color: var(--teal); min-height: 18px; }
+    .msg-line.err { color: #f87171; }
     .badge { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; }
-    .badge-teal { background: #ccfbf1; color: #0f766e; }
-    .badge-slate { background: #e2e8f0; color: #334155; }
-    .badge-amber { background: #fef3c7; color: #92400e; }
-    .badge-red { background: #fee2e2; color: #b91c1c; }
-    .sub-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.88rem; }
-    .comp-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.88rem; }
-    .est-pend { color: #92400e; font-weight: 700; }
-    .est-vino { color: #0f766e; font-weight: 700; }
-    .est-novino { color: #b91c1c; font-weight: 700; }
+    .badge-teal { background: rgba(16,185,129,0.18); color: #34d399; }
+    .badge-slate { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .badge-amber { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .badge-red { background: rgba(239,68,68,0.2); color: #f87171; }
+    html.theme-light .badge-teal { background: #ccfbf1; color: #0f766e; }
+    html.theme-light .badge-amber { background: #fef3c7; color: #92400e; }
+    html.theme-light .badge-red { background: #fee2e2; color: #b91c1c; }
+    .sub-strip, .comp-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.88rem; }
+    .est-pend { color: #fbbf24; font-weight: 700; }
+    .est-vino { color: #34d399; font-weight: 700; }
+    .est-novino { color: #f87171; font-weight: 700; }
+    html.theme-light .est-pend { color: #92400e; }
+    html.theme-light .est-vino { color: #0f766e; }
+    html.theme-light .est-novino { color: #b91c1c; }
+
+    /* Modales y cajas adaptadas a oscuro/claro */
+    .modal-box { background: var(--surface) !important; border-color: var(--border) !important; color: var(--text) !important; }
+    .modal-head h3 { color: var(--text) !important; }
+    .cv-pos-comprobante-box { background: var(--surface-2) !important; border-color: var(--border) !important; }
+    .cv-pos-comprobante-title { color: var(--accent) !important; }
+    .cal-box { background: var(--surface-2) !important; border-color: var(--border) !important; }
+    .cal-day.libre { background: var(--surface) !important; color: var(--text) !important; border-color: var(--border) !important; }
+    .cal-day.ocupado { background: var(--border) !important; color: var(--text) !important; }
+    .cal-day.sel { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+
+    @media (max-width: 900px) {
+      .cv-sidebar { position: fixed; left: -270px; transition: left 0.2s ease; }
+      .cv-sidebar.open { left: 0; }
+      .sb-backdrop.open { display: block; }
+      .btn-menu-mob { display: inline-flex; align-items: center; }
+    }
 
     /* POS Stock y Ventas */
     .cv-pos-top-grid { display: grid; grid-template-columns: 2.2fr 78px 1.15fr 0.95fr 1.15fr auto; gap: 8px; align-items: end; margin-bottom: 10px; }
@@ -112,79 +223,6 @@
     .cal-cnt { font-size: 9px; font-weight: 800; line-height: 1; margin-top: 2px; opacity: 0.85; }
     .cal-empty { height: 36px; }
 
-    /* Decoración Navideña Lateral en Panel Cliente (sin tapar pestañas ni contenido) */
-    .topbar { position: relative; }
-    .xmas-pill {
-      background: linear-gradient(90deg, rgba(254,242,242,0.95), rgba(254,249,195,0.95));
-      color: #991b1b;
-      border: 1px solid #fde047;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 800;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-      animation: xmasGlow 2.6s ease-in-out infinite;
-    }
-    @keyframes xmasGlow {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-1px); }
-    }
-    .xmas-side-deco {
-      position: fixed;
-      top: 138px;
-      bottom: 20px;
-      width: 82px;
-      pointer-events: none;
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .xmas-side-deco.left { left: 8px; }
-    .xmas-side-deco.right { right: 8px; }
-    @media (max-width: 1340px) { .xmas-side-deco { display: none; } }
-    .xmas-orn { animation: xmasTwinkleApp 1.7s ease-in-out infinite alternate; }
-    .xmas-orn.d1 { animation-delay: 0s; }
-    .xmas-orn.d2 { animation-delay: 0.55s; }
-    .xmas-orn.d3 { animation-delay: 1.1s; }
-    @keyframes xmasTwinkleApp {
-      0% { opacity: 0.55; filter: brightness(0.9); }
-      100% { opacity: 1; filter: brightness(1.3); }
-    }
-    .xmas-tree-float {
-      filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.16));
-      animation: xmasTreeSway 4.2s ease-in-out infinite;
-    }
-    @keyframes xmasTreeSway {
-      0%, 100% { transform: rotate(-1.2deg); }
-      50% { transform: rotate(1.2deg); }
-    }
-    .xmas-snow-app {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      overflow: hidden;
-      z-index: 1;
-    }
-    .xmas-snow-app span {
-      position: absolute;
-      top: -20px;
-      color: #38bdf8;
-      text-shadow: 0 1px 2px rgba(14, 116, 144, 0.25);
-      opacity: 0.65;
-      animation: xmasFallApp linear infinite;
-    }
-    @keyframes xmasFallApp {
-      0% { transform: translateY(-15px) translateX(0) rotate(0deg); opacity: 0; }
-      12% { opacity: 0.65; }
-      88% { opacity: 0.65; }
-      100% { transform: translateY(105vh) translateX(22px) rotate(360deg); opacity: 0; }
-    }
-    .xmas-off .xmas-snow-app,
-    .xmas-off .xmas-side-deco,
-    .xmas-off .xmas-pill { display: none !important; }
-
     /* Modales */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.52); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
     .modal-backdrop.open { display: flex; }
@@ -204,88 +242,54 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
-  <div class="xmas-snow-app" aria-hidden="true">
-    <span style="left:2%;font-size:14px;animation-duration:12s;animation-delay:0s">❄</span>
-    <span style="left:5%;font-size:12px;animation-duration:15s;animation-delay:3s">❅</span>
-    <span style="left:94%;font-size:14px;animation-duration:11s;animation-delay:2s">❄</span>
-    <span style="left:97%;font-size:12px;animation-duration:14s;animation-delay:0.8s">❅</span>
-  </div>
-  <div class="xmas-side-deco left" aria-hidden="true">
-    <svg width="64" height="170" viewBox="0 0 64 170" fill="none">
-      <path d="M18,0 Q42,45 18,90 Q42,135 20,165" stroke="#15803d" stroke-width="5" fill="none" stroke-linecap="round"/>
-      <circle cx="30" cy="30" r="6" fill="#ef4444" class="xmas-orn d1"/>
-      <circle cx="26" cy="70" r="6" fill="#facc15" class="xmas-orn d2"/>
-      <circle cx="31" cy="112" r="6" fill="#38bdf8" class="xmas-orn d3"/>
-      <circle cx="24" cy="148" r="6" fill="#ef4444" class="xmas-orn d1"/>
-    </svg>
-    <svg class="xmas-tree-float" width="76" height="104" viewBox="0 0 110 145" fill="none">
-      <rect x="47" y="116" width="16" height="22" rx="3" fill="#78350f"/>
-      <polygon points="55,14 24,58 86,58" fill="#15803d"/>
-      <polygon points="55,36 16,86 94,86" fill="#166534"/>
-      <polygon points="55,62 10,118 100,118" fill="#14532d"/>
-      <polygon points="55,3 59,12 68,12 61,18 63,27 55,22 47,27 49,18 42,12 51,12" fill="#facc15" class="xmas-orn d1"/>
-      <circle cx="46" cy="48" r="5" fill="#ef4444" class="xmas-orn d1"/>
-      <circle cx="64" cy="52" r="4.5" fill="#38bdf8" class="xmas-orn d2"/>
-      <circle cx="38" cy="76" r="5.5" fill="#facc15" class="xmas-orn d3"/>
-      <circle cx="58" cy="74" r="5" fill="#ef4444" class="xmas-orn d2"/>
-      <circle cx="32" cy="106" r="6" fill="#38bdf8" class="xmas-orn d2"/>
-      <circle cx="55" cy="103" r="5.5" fill="#facc15" class="xmas-orn d1"/>
-      <circle cx="78" cy="108" r="5.5" fill="#ef4444" class="xmas-orn d3"/>
-    </svg>
-  </div>
-  <div class="xmas-side-deco right" aria-hidden="true">
-    <svg width="64" height="170" viewBox="0 0 64 170" fill="none">
-      <path d="M46,0 Q22,45 46,90 Q22,135 44,165" stroke="#15803d" stroke-width="5" fill="none" stroke-linecap="round"/>
-      <circle cx="34" cy="30" r="6" fill="#38bdf8" class="xmas-orn d2"/>
-      <circle cx="38" cy="70" r="6" fill="#ef4444" class="xmas-orn d3"/>
-      <circle cx="33" cy="112" r="6" fill="#facc15" class="xmas-orn d1"/>
-      <circle cx="40" cy="148" r="6" fill="#22c55e" class="xmas-orn d2"/>
-    </svg>
-    <svg class="xmas-tree-float" width="76" height="104" viewBox="0 0 110 145" fill="none">
-      <rect x="47" y="116" width="16" height="22" rx="3" fill="#78350f"/>
-      <polygon points="55,14 24,58 86,58" fill="#15803d"/>
-      <polygon points="55,36 16,86 94,86" fill="#166534"/>
-      <polygon points="55,62 10,118 100,118" fill="#14532d"/>
-      <polygon points="55,3 59,12 68,12 61,18 63,27 55,22 47,27 49,18 42,12 51,12" fill="#facc15" class="xmas-orn d2"/>
-      <circle cx="48" cy="50" r="5" fill="#38bdf8" class="xmas-orn d2"/>
-      <circle cx="65" cy="48" r="4.5" fill="#ef4444" class="xmas-orn d3"/>
-      <circle cx="37" cy="78" r="5.5" fill="#22c55e" class="xmas-orn d1"/>
-      <circle cx="57" cy="72" r="5" fill="#facc15" class="xmas-orn d3"/>
-      <circle cx="33" cy="108" r="5.5" fill="#ef4444" class="xmas-orn d3"/>
-      <circle cx="56" cy="104" r="5.5" fill="#38bdf8" class="xmas-orn d2"/>
-      <circle cx="79" cy="107" r="6" fill="#facc15" class="xmas-orn d1"/>
-    </svg>
-  </div>
-  <header class="topbar">
-    <div class="brand-wrap">
-      <img src="/logo-icon.png" alt="CuidaVet" class="brand-logo" />
-      <div class="brand">CuidaVet</div>
-      <div class="vet-tag" id="vetInfo">Cargando...</div>
-      <span class="vet-loc" id="vetUbicacion"></span>
-      <span class="xmas-pill">🎄 ¡Felices Fiestas!</span>
-    </div>
-    <div class="topbar-actions">
-      <button type="button" class="btn btn-sm" id="btnEstadoRed" style="background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.3);color:#fff;">🟢 En línea</button>
-      <button type="button" class="btn btn-soporte" id="btnSoporte">SOPORTE</button>
-      <button type="button" class="btn btn-ghost" id="btnSalir">Cerrar sesión</button>
-    </div>
-  </header>
+  <div class="sb-backdrop" id="sbBackdrop"></div>
+  <div class="app-shell">
+    <aside class="cv-sidebar" id="cvSidebar">
+      <div class="sb-brand">
+        <img src="/logo-icon.png" alt="CuidaVet" />
+        <span>CuidaVet</span>
+      </div>
+      <div class="sb-vet-card">
+        <div class="sb-vet-name" id="vetInfo">Cargando...</div>
+        <span class="sb-vet-loc" id="vetUbicacion"></span>
+      </div>
 
-  <div id="bannerVencimiento" style="display:none;background:#fef3c7;border-bottom:1px solid #f59e0b;color:#92400e;padding:9px 24px;font-size:0.88rem;font-weight:700;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"></div>
+      <div class="sb-group">Operación</div>
+      <button type="button" class="tab active" data-tab="secVet">🖥️ Mi Veterinaria</button>
+      <button type="button" class="tab" data-tab="secPac">🐾 Pacientes e Historia</button>
+      <button type="button" class="tab" data-tab="secStock">🛒 Stock y Ventas</button>
+      <button type="button" class="tab" data-tab="secTurnos">📅 Calendario y Turnos</button>
 
-  <nav class="navwrap">
-    <button type="button" class="tab active" data-tab="secVet">Mi Veterinaria</button>
-    <button type="button" class="tab" data-tab="secPac">Pacientes e Historia</button>
-    <button type="button" class="tab" data-tab="secStock">Stock y Ventas</button>
-    <button type="button" class="tab" data-tab="secCta">Cuentas Corrientes</button>
-    <button type="button" class="tab" data-tab="secCaja">Cierre de Caja</button>
-    <button type="button" class="tab" data-tab="secTurnos">Calendario y Turnos</button>
-    <button type="button" class="tab" data-tab="secEgresos">Egresos</button>
-    <button type="button" class="tab" data-tab="secMetricas">Métricas</button>
-    <button type="button" class="tab" data-tab="secConfig">Configuración</button>
-  </nav>
+      <div class="sb-group">Finanzas</div>
+      <button type="button" class="tab" data-tab="secCta">💳 Cuentas Corrientes</button>
+      <button type="button" class="tab" data-tab="secCaja">🧾 Cierre de Caja</button>
+      <button type="button" class="tab" data-tab="secEgresos">💸 Egresos</button>
+      <button type="button" class="tab" data-tab="secMetricas">📊 Métricas</button>
 
-  <main class="container">
+      <div class="sb-group">Sistema</div>
+      <button type="button" class="tab" data-tab="secConfig">⚙️ Configuración</button>
+
+      <div class="sb-footer">
+        <button type="button" class="btn btn-sm btn-ghost" id="btnEstadoRed">🟢 En línea</button>
+        <button type="button" class="btn btn-sm btn-soporte" id="btnSoporte">SOPORTE</button>
+        <button type="button" class="btn btn-sm btn-del" id="btnSalir">Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <div class="cv-main-col">
+      <header class="topbar">
+        <div class="brand-wrap">
+          <button type="button" class="btn-menu-mob" id="btnMenuMob" aria-label="Abrir menú">☰</button>
+          <strong style="font-size:1rem;">Panel de Gestión Veterinaria</strong>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn-theme-app" id="btnAppTheme">🌙 Oscuro</button>
+        </div>
+      </header>
+
+      <div id="bannerVencimiento" style="display:none;background:#fef3c7;border-bottom:1px solid #f59e0b;color:#92400e;padding:9px 24px;font-size:0.88rem;font-weight:700;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"></div>
+
+      <main class="container">
     <!-- 1. MI VETERINARIA -->
     <section id="secVet" class="sec active">
       <div class="panel">
@@ -425,7 +429,7 @@
         <div id="msgHist" class="msg-line"></div>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>FECHA</th><th>TIPO</th><th>DETALLE</th><th>MONTO</th><th>COBRO</th><th>COMPROBANTE</th></tr></thead>
+            <thead><tr><th>FECHA</th><th>TIPO</th><th>DETALLE</th><th>MONTO</th><th>COBRO</th><th>ACCIONES</th></tr></thead>
             <tbody id="tbHist"></tbody>
           </table>
         </div>
@@ -1033,6 +1037,33 @@
     </div>
   </div>
 
+  <!-- MODAL EDITAR HISTORIA CLÍNICA -->
+  <div class="modal-backdrop" id="modalEditHist" aria-hidden="true">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mEditHistTitulo">
+      <div class="modal-head">
+        <h3 id="mEditHistTitulo">Editar registro clínico</h3>
+        <button type="button" class="btn btn-sec btn-sm" id="btnCerrarEditHist">Cerrar</button>
+      </div>
+      <form id="fEditHist" class="form-grid" style="grid-template-columns:1fr 1fr">
+        <input type="hidden" id="ehId" />
+        <div class="field"><label>Tipo *</label>
+          <select id="ehTipo" required>
+            <option value="Control">Control</option>
+            <option value="Vacunación">Vacunación</option>
+            <option value="Patología">Patología</option>
+            <option value="Atención">Atención</option>
+          </select>
+        </div>
+        <div class="field"><label>Fecha *</label><input type="date" id="ehFecha" required /></div>
+        <div class="field" style="grid-column:1 / -1"><label>Detalle *</label><textarea id="ehDetalle" rows="3" required></textarea></div>
+        <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:8px">
+          <button type="submit" class="btn">Guardar cambios</button>
+        </div>
+      </form>
+      <div id="msgEditHist" class="msg-line"></div>
+    </div>
+  </div>
+
   <!-- MODAL EDITAR / REPROGRAMAR TURNO -->
   <div class="modal-backdrop" id="modalEditTurno" aria-hidden="true">
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mEditTurnoTitulo">
@@ -1085,6 +1116,40 @@
   </div>
 
   <script src="/offline_sync.js"></script>
-  <script src="/app.js?v=1.5.3"></script>
+  <script src="/app.js?v=2.0.1"></script>
+  <script>
+    (function () {
+      const btnT = document.getElementById('btnAppTheme');
+      const syncT = () => {
+        const esClaro = document.documentElement.classList.contains('theme-light');
+        if (btnT) btnT.textContent = esClaro ? '☀️ Claro' : '🌙 Oscuro';
+      };
+      syncT();
+      btnT?.addEventListener('click', () => {
+        document.documentElement.classList.toggle('theme-light');
+        const esClaro = document.documentElement.classList.contains('theme-light');
+        localStorage.setItem('cv_tema', esClaro ? 'light' : 'dark');
+        syncT();
+      });
+      const sb = document.getElementById('cvSidebar');
+      const bd = document.getElementById('sbBackdrop');
+      document.getElementById('btnMenuMob')?.addEventListener('click', () => {
+        sb?.classList.toggle('open');
+        bd?.classList.toggle('open');
+      });
+      bd?.addEventListener('click', () => {
+        sb?.classList.remove('open');
+        bd?.classList.remove('open');
+      });
+      sb?.querySelectorAll('.tab').forEach((t) => {
+        t.addEventListener('click', () => {
+          sb.classList.remove('open');
+          bd?.classList.remove('open');
+        });
+      });
+    })();
+  </script>
+  </div>
+  </div>
 </body>
 </html>

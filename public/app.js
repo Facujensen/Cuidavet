@@ -536,6 +536,8 @@
     }
   }
 
+  let historiaCache = [];
+
   async function verHistoria(id, nom, info) {
     pacSelId = id;
     pacSelNom = nom;
@@ -550,6 +552,7 @@
       const r = await apiFetch(`/api/pacientes/${encodeURIComponent(id)}/historia`);
       const rows = await r.json();
       const lista = Array.isArray(rows) ? rows : [];
+      historiaCache = lista;
       const tot = lista.reduce((acc, x) => acc + Number(x.monto_atencion || 0), 0);
       document.getElementById('histMeta').textContent =
         `${pacSelInfo ? pacSelInfo + ' | ' : ''}${lista.length} registro(s) | Total atenciones: ${fmtPesos(tot)}`;
@@ -559,12 +562,14 @@
               const cob = String(x.cobrado_en || '').toUpperCase();
               const monto = Number(x.monto_atencion || 0);
               const puedeComp = (cob === 'EFECTIVO' || cob === 'TRANSFERENCIA') && monto > 0;
-              const btns = puedeComp
-                ? `<div style="display:flex;gap:5px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-sm" data-hc-comp="${esc(x.id)}" data-tipo="COMP_X" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Comp. X</button>
-                    <button type="button" class="btn btn-sm" style="background:#1d4ed8" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>
-                  </div>`
-                : '<small style="color:#94a3b8">-</small>';
+              const btnsComp = puedeComp
+                ? `<button type="button" class="btn btn-sm" data-hc-comp="${esc(x.id)}" data-tipo="COMP_X" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Comp. X</button>
+                   <button type="button" class="btn btn-sm" style="background:#1d4ed8" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>`
+                : '';
+              const btns = `<div style="display:flex;gap:5px;flex-wrap:wrap">
+                <button type="button" class="btn btn-sec btn-sm" data-hc-edit="${esc(x.id)}">Editar</button>
+                ${btnsComp}
+              </div>`;
               return `<tr>
                 <td>${esc(x.fecha)}</td>
                 <td><span class="badge badge-teal">${esc(x.tipo_registro)}</span></td>
@@ -581,7 +586,44 @@
     }
   }
 
+  const modalEditHist = document.getElementById('modalEditHist');
+  document.getElementById('btnCerrarEditHist')?.addEventListener('click', () => modalEditHist.classList.remove('open'));
+  modalEditHist?.addEventListener('click', (e) => { if (e.target === modalEditHist) modalEditHist.classList.remove('open'); });
+  document.getElementById('fEditHist')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setMsg('msgEditHist', '');
+    const id = document.getElementById('ehId').value;
+    const payload = {
+      tipo_registro: document.getElementById('ehTipo').value,
+      fecha: document.getElementById('ehFecha').value,
+      detalle: document.getElementById('ehDetalle').value.trim()
+    };
+    const r = await apiFetch(`/api/historia/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setMsg('msgEditHist', d.error || 'No se pudo editar el registro.', true);
+      return;
+    }
+    modalEditHist.classList.remove('open');
+    await verHistoria(pacSelId, pacSelNom, pacSelInfo);
+  });
+
   document.getElementById('tbHist').addEventListener('click', (e) => {
+    const bEdit = e.target.closest('[data-hc-edit]');
+    if (bEdit) {
+      const reg = historiaCache.find((r) => String(r.id) === String(bEdit.dataset.hcEdit));
+      if (!reg) return;
+      document.getElementById('ehId').value = reg.id;
+      document.getElementById('ehTipo').value = reg.tipo_registro || 'Control';
+      document.getElementById('ehFecha').value = reg.fecha || hoyLocal();
+      document.getElementById('ehDetalle').value = reg.detalle || '';
+      setMsg('msgEditHist', '');
+      modalEditHist.classList.add('open');
+      return;
+    }
     const btn = e.target.closest('[data-hc-comp]');
     if (!btn) return;
     emitirComprobanteDesdeRegistro({
@@ -3105,7 +3147,18 @@
       mostrarAlertaVencimiento(data.alerta_vencimiento || null);
       await ejecutarSincronizacionAuto(false);
       await cargarResumenDia();
-      cargarStock();
+      await cargarStock();
+      const primerIngreso = sessionStorage.getItem('cuidavet_primer_ingreso');
+      if (primerIngreso) {
+        sessionStorage.removeItem('cuidavet_primer_ingreso');
+        activarTab('secStock');
+        if (primerIngreso === 'vacio') {
+          setMsg('msgProd', '¡Bienvenido! Cargá tu primer producto acá para empezar a vender.');
+          document.getElementById('nNombre')?.focus();
+        } else {
+          setMsg('msgProd', '¡Bienvenido! Ya tenés 4 productos de ejemplo listos para probar ventas y stock.');
+        }
+      }
     } catch (_) {
       // Si se abrió la app sin internet pero ya había sesión iniciada en este navegador
       if (!navigator.onLine && vet && vet.id) {

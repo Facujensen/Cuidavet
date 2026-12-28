@@ -526,9 +526,7 @@
           : (v.arca_cuit
               ? `<button type="button" class="btn-sm" data-arca-lock="${esc(v.id)}" data-lock="1">Bloquear ARCA</button>`
               : '');
-        const btnEliminarHtml = !v.activo
-          ? `<button type="button" class="btn-dark-danger-sm" data-eliminar="${esc(v.id)}">Eliminar</button>`
-          : '';
+        const btnEliminarHtml = `<button type="button" class="btn-dark-danger-sm" data-eliminar="${esc(v.id)}">Eliminar</button>`;
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -753,7 +751,7 @@
         const vet = veterinariasCache.find((item) => Number(item.id) === idNum);
         const etiqueta = vet ? `${vet.nombre_veterinaria} (#${idNum})` : `veterinaria #${idNum}`;
         const ok = confirm(
-          `¿ELIMINAR DEFINITIVAMENTE la veterinaria bloqueada "${etiqueta}" y todos sus registros históricos?\n\nEsta acción no se puede deshacer.`
+          `¿ELIMINAR DEFINITIVAMENTE la veterinaria "${etiqueta}" y todos sus registros?\n\nEsta acción no se puede deshacer.`
         );
         if (!ok) return;
         const r = await fetch(`/api/admin/veterinarias/${idNum}`, { method: 'DELETE' });
