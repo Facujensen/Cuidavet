@@ -39,6 +39,25 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const APP_TZ = process.env.APP_TIMEZONE || 'America/Argentina/Buenos_Aires';
 
+const PAISES_CONFIG = {
+  AR: { nombre: 'Argentina', codigo_pais: '549', moneda: 'ARS', zona_horaria: 'America/Argentina/Buenos_Aires', arca_habilitada: true },
+  CO: { nombre: 'Colombia', codigo_pais: '57', moneda: 'COP', zona_horaria: 'America/Bogota', arca_habilitada: false },
+  MX: { nombre: 'México', codigo_pais: '52', moneda: 'MXN', zona_horaria: 'America/Mexico_City', arca_habilitada: false },
+  CL: { nombre: 'Chile', codigo_pais: '56', moneda: 'CLP', zona_horaria: 'America/Santiago', arca_habilitada: false },
+  UY: { nombre: 'Uruguay', codigo_pais: '598', moneda: 'UYU', zona_horaria: 'America/Montevideo', arca_habilitada: false },
+  PY: { nombre: 'Paraguay', codigo_pais: '595', moneda: 'PYG', zona_horaria: 'America/Asuncion', arca_habilitada: false },
+  PE: { nombre: 'Perú', codigo_pais: '51', moneda: 'PEN', zona_horaria: 'America/Lima', arca_habilitada: false },
+  EC: { nombre: 'Ecuador', codigo_pais: '593', moneda: 'USD', zona_horaria: 'America/Guayaquil', arca_habilitada: false },
+  BO: { nombre: 'Bolivia', codigo_pais: '591', moneda: 'BOB', zona_horaria: 'America/La_Paz', arca_habilitada: false },
+  ES: { nombre: 'España', codigo_pais: '34', moneda: 'EUR', zona_horaria: 'Europe/Madrid', arca_habilitada: false },
+  OTRO: { nombre: 'Otro país', codigo_pais: '', moneda: 'USD', zona_horaria: 'UTC', arca_habilitada: false }
+};
+
+function obtenerConfigPais(paisCode) {
+  const k = String(paisCode || 'AR').trim().toUpperCase();
+  return { pais: PAISES_CONFIG[k] ? k : 'AR', ...(PAISES_CONFIG[k] || PAISES_CONFIG.AR) };
+}
+
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -61,10 +80,10 @@ function hoyISO() {
   }
 }
 
-function ahoraFechaHoraLocal() {
+function ahoraFechaHoraLocal(tz = APP_TZ) {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: APP_TZ,
+      timeZone: tz || APP_TZ,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -456,7 +475,11 @@ app.post('/api/login', async (req, res) => {
         telefono: vet.telefono,
         email: vet.email,
         tipo_licencia: vet.tipo_licencia,
-        fecha_vencimiento: vet.fecha_vencimiento
+        fecha_vencimiento: vet.fecha_vencimiento,
+        pais: vet.pais || 'AR',
+        codigo_pais: vet.codigo_pais || '549',
+        moneda: vet.moneda || 'ARS',
+        zona_horaria: vet.zona_horaria || APP_TZ
       }
     });
   } catch (err) {
@@ -491,6 +514,7 @@ app.post('/api/registro-negocio', async (req, res) => {
     const usuario = String(b.usuario || '').trim();
     const password = String(b.password || '');
     const cargaInicial = Boolean(b.carga_inicial);
+    const paisCfg = obtenerConfigPais(b.pais);
 
     if (!telefono || !email || !nombre || !nombre_veterinaria || !usuario || password.length < 4) {
       return res.status(400).json({ error: 'Completá todos los pasos (contraseña mínimo 4 caracteres).' });
@@ -510,8 +534,8 @@ app.post('/api/registro-negocio', async (req, res) => {
     const r = await dbRun(
       `INSERT INTO veterinarias
         (nombre_veterinaria, nombre, apellido, dni, direccion, telefono, email, usuario, password_hash,
-         tipo_licencia, pago_validado, activo, fecha_vencimiento, notas_cobro)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MENSUAL', 1, 1, ?, ?)`,
+         tipo_licencia, pago_validado, activo, fecha_vencimiento, notas_cobro, pais, codigo_pais, moneda, zona_horaria)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MENSUAL', 1, 1, ?, ?, ?, ?, ?, ?)`,
       [
         nombre_veterinaria,
         nombre,
@@ -523,7 +547,11 @@ app.post('/api/registro-negocio', async (req, res) => {
         usuario,
         hash,
         fechaVenc,
-        'Prueba gratis 15 días (auto-registro web)'
+        `Prueba gratis 15 días (${paisCfg.nombre})`,
+        paisCfg.pais,
+        paisCfg.codigo_pais,
+        paisCfg.moneda,
+        paisCfg.zona_horaria
       ]
     );
     const vetId = r.lastID;
@@ -581,7 +609,11 @@ app.post('/api/registro-negocio', async (req, res) => {
         telefono,
         email,
         tipo_licencia: 'MENSUAL',
-        fecha_vencimiento: fechaVenc
+        fecha_vencimiento: fechaVenc,
+        pais: paisCfg.pais,
+        codigo_pais: paisCfg.codigo_pais,
+        moneda: paisCfg.moneda,
+        zona_horaria: paisCfg.zona_horaria
       }
     });
   } catch (err) {
@@ -598,7 +630,11 @@ app.get('/api/me', requerirAuth(), async (req, res) => {
     }
     const vet = await dbGet(
       `SELECT id, nombre_veterinaria, nombre, apellido, direccion, telefono, email,
-              tipo_licencia, pago_validado, activo, fecha_vencimiento
+              tipo_licencia, pago_validado, activo, fecha_vencimiento,
+              COALESCE(pais, 'AR') AS pais,
+              COALESCE(codigo_pais, '549') AS codigo_pais,
+              COALESCE(moneda, 'ARS') AS moneda,
+              COALESCE(zona_horaria, 'America/Argentina/Buenos_Aires') AS zona_horaria
        FROM veterinarias WHERE id = ?`,
       [user.vetId]
     );
@@ -1918,6 +1954,11 @@ async function emitirComprobanteMovimiento({
   const cfgVet = await dbGet('SELECT * FROM config_veterinaria WHERE veterinaria_id = ?', [vetId]);
 
   if (esFiscal) {
+    if (vetInfo && vetInfo.pais && vetInfo.pais !== 'AR') {
+      const err = new Error('La facturación electrónica ARCA solo está habilitada para Argentina. En tu país se emite Comprobante X.');
+      err.statusCode = 400;
+      throw err;
+    }
     if (!cfgVet || !cfgVet.cuit || !validarCuit(cfgVet.cuit)) {
       const err = new Error('Para emitir Factura Electrónica primero configurá el CUIT y datos fiscales en "Configuración".');
       err.statusCode = 400;
@@ -2328,6 +2369,11 @@ app.post('/api/vet/:vetId/ventas', requerirVetAcceso, async (req, res) => {
 
     // Pre-validación fiscal antes de descontar stock si pidió Factura Electrónica
     if (tipoComp === 'FACTURA') {
+      if (vetInfo && vetInfo.pais && vetInfo.pais !== 'AR') {
+        return res.status(400).json({
+          error: 'La facturación electrónica ARCA solo está habilitada para Argentina. En tu país se emite Comprobante X.'
+        });
+      }
       if (!cfgVet || !cfgVet.cuit || !validarCuit(cfgVet.cuit)) {
         return res.status(400).json({
           error: 'Para emitir Factura Electrónica primero configurá el CUIT y datos fiscales de la veterinaria en la pestaña "Configuración".'
@@ -3030,6 +3076,12 @@ app.get('/api/vet/:vetId/config', requerirVetAcceso, async (req, res) => {
 app.put('/api/vet/:vetId/config', requerirVetAcceso, async (req, res) => {
   try {
     const vetId = Number(req.params.vetId);
+    const vetRow = await dbGet('SELECT COALESCE(pais, \'AR\') AS pais FROM veterinarias WHERE id = ?', [vetId]);
+    if (vetRow && vetRow.pais !== 'AR' && req.authUser.rol !== 'admin') {
+      return res.status(403).json({
+        error: 'La configuración fiscal ARCA solo está disponible para veterinarias de Argentina. En tu país se utiliza Comprobante X.'
+      });
+    }
     const actual = await obtenerOCrearConfigVet(vetId);
     const b = req.body || {};
 
@@ -3522,8 +3574,8 @@ app.post('/api/vet/:vetId/sync', requerirVetAcceso, async (req, res) => {
   }
 });
 
-function obtenerPartesFechaHoraLocal() {
-  const str = ahoraFechaHoraLocal();
+function obtenerPartesFechaHoraLocal(tz = APP_TZ) {
+  const str = ahoraFechaHoraLocal(tz);
   const [fechaHoy, horaActual] = str.split(' ');
   return { fechaHoy: fechaHoy || hoyISO(), horaActual: horaActual || '09:00' };
 }
@@ -3552,13 +3604,13 @@ initDb()
       if (cierreAutoEnCurso) return;
       cierreAutoEnCurso = true;
       try {
-        const { fechaHoy, horaActual } = obtenerPartesFechaHoraLocal();
-        const [y, m, d] = fechaHoy.split('-').map(Number);
-        const dtAyer = new Date(Date.UTC(y, m - 1, d) - 86400000);
-        const fechaAyer = dtAyer.toISOString().slice(0, 10);
-
-        const vets = await dbAll('SELECT id FROM veterinarias WHERE activo = 1');
+        const vets = await dbAll("SELECT id, COALESCE(zona_horaria, 'America/Argentina/Buenos_Aires') AS zona_horaria FROM veterinarias WHERE activo = 1");
         for (const v of vets) {
+          const { fechaHoy, horaActual } = obtenerPartesFechaHoraLocal(v.zona_horaria);
+          const [y, m, d] = fechaHoy.split('-').map(Number);
+          const dtAyer = new Date(Date.UTC(y, m - 1, d) - 86400000);
+          const fechaAyer = dtAyer.toISOString().slice(0, 10);
+
           const fechasCheck = [fechaAyer];
           if (horaActual === '23:59') fechasCheck.push(fechaHoy);
 

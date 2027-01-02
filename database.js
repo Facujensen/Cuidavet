@@ -77,9 +77,21 @@ async function initDb() {
       activo INTEGER NOT NULL DEFAULT 1,
       fecha_vencimiento TEXT,
       notas_cobro TEXT DEFAULT '',
+      pais TEXT NOT NULL DEFAULT 'AR',
+      codigo_pais TEXT NOT NULL DEFAULT '549',
+      moneda TEXT NOT NULL DEFAULT 'ARS',
+      zona_horaria TEXT NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
       creado_en TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  for (const colSql of [
+    "ALTER TABLE veterinarias ADD COLUMN pais TEXT NOT NULL DEFAULT 'AR'",
+    "ALTER TABLE veterinarias ADD COLUMN codigo_pais TEXT NOT NULL DEFAULT '549'",
+    "ALTER TABLE veterinarias ADD COLUMN moneda TEXT NOT NULL DEFAULT 'ARS'",
+    "ALTER TABLE veterinarias ADD COLUMN zona_horaria TEXT NOT NULL DEFAULT 'America/Argentina/Buenos_Aires'"
+  ]) {
+    try { await dbRun(colSql); } catch (_) {}
+  }
 
   // 3. Clientes (dueños de mascotas / compradores)
   await dbRun(`

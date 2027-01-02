@@ -3,25 +3,34 @@
 const DEFAULT_TEMPLATE =
   'Hola {dueno}, te recordamos desde *{veterinaria}* que *{mascota}* tiene turno el día *{fecha}* a las *{hora} hs* ({motivo}). Si necesitás reprogramar, respondé este mensaje.';
 
-function normalizarTelefonoWhatsApp(telRaw) {
+function normalizarTelefonoWhatsApp(telRaw, codigoPais = '549') {
   let d = String(telRaw || '').replace(/\D+/g, '');
   if (!d) return '';
   if (d.startsWith('00')) d = d.slice(2);
   if (d.startsWith('0')) d = d.slice(1);
 
-  // Celular argentino de 10 dígitos (ej: 3775476101 -> 5493775476101)
-  if (d.length === 10 && !d.startsWith('54')) {
-    return '549' + d;
+  const cp = String(codigoPais || '549').replace(/\D+/g, '') || '549';
+
+  if (cp === '549') {
+    // Celular argentino de 10 dígitos (ej: 3775476101 -> 5493775476101)
+    if (d.length === 10 && !d.startsWith('54')) {
+      return '549' + d;
+    }
+    // Si empieza con 54 pero le falta el 9 de móvil (12 dígitos: 54 + 10 dígitos)
+    if (d.length === 12 && d.startsWith('54') && !d.startsWith('549')) {
+      return '549' + d.slice(2);
+    }
+    // Si pusieron 15 adelante en número local con característica (ej. 377515476101 -> 12 dígitos sin 54)
+    if (d.length === 12 && !d.startsWith('54')) {
+      const sin15 = d.replace(/^(\d{2,4})15(\d{6,8})$/, '$1$2');
+      if (sin15.length === 10) return '549' + sin15;
+    }
+    return d;
   }
-  // Si empieza con 54 pero le falta el 9 de móvil (12 dígitos: 54 + 10 dígitos)
-  if (d.length === 12 && d.startsWith('54') && !d.startsWith('549')) {
-    return '549' + d.slice(2);
-  }
-  // Si pusieron 15 adelante en número local con característica (ej. 377515476101 -> 12 dígitos sin 54)
-  if (d.length === 12 && !d.startsWith('54')) {
-    const sin15 = d.replace(/^(\d{2,4})15(\d{6,8})$/, '$1$2');
-    if (sin15.length === 10) return '549' + sin15;
-  }
+
+  // Otros países (ej: Colombia '57' + 10 dígitos, México '52' + 10 dígitos, etc.)
+  if (d.startsWith(cp) && d.length >= cp.length + 8) return d;
+  if (d.length >= 8 && d.length <= 11) return cp + d;
   return d;
 }
 
@@ -47,8 +56,8 @@ function renderizarPlantillaTurno(plantilla, datos) {
   });
 }
 
-async function enviarMensajeWhatsApp({ config, telefonoRaw, mensaje }) {
-  const telefono = normalizarTelefonoWhatsApp(telefonoRaw);
+async function enviarMensajeWhatsApp({ config, telefonoRaw, mensaje, codigoPais = '549' }) {
+  const telefono = normalizarTelefonoWhatsApp(telefonoRaw, codigoPais);
   if (!telefono || telefono.length < 10) {
     throw new Error('Número de teléfono inválido para WhatsApp.');
   }
@@ -137,28 +146,28 @@ async function procesarRecordatoriosPendientes({ dbGet, dbAll, dbRun, ahoraLocal
   if (!globalCfg || !globalCfg.wa_activo) return { revisados: 0, enviados: 0 };
 
   const veterinariasActivas = await dbAll(
-    `SELECT id AS veterinaria_id, nombre_veterinaria, direccion, telefono AS tel_vet
+    `SELECT id AS veterinaria_id, nombre_veterinaria, direccion, telefono AS tel_vet,
+            COALESCE(codigo_pais, '549') AS codigo_pais,
+            COALESCE(zona_horaria, 'America/Argentina/Buenos_Aires') AS zona_horaria
      FROM veterinarias
      WHERE activo = 1 AND pago_validado = 1`
   );
 
   if (!veterinariasActivas.length) return { revisados: 0, enviados: 0 };
 
-  const { fechaHoy, horaActual } = ahoraLocalParts();
-  // Horario permitido de envío automático: 08:30 a 21:00 (evita enviar mensajes de madrugada)
-  if (horaActual < '08:30' || horaActual >= '21:00') {
-    return { revisados: 0, enviados: 0, fueraDeHorario: true };
-  }
-  const ahoraTs = parseTurnoTimestampUTC(fechaHoy, horaActual);
-  if (!ahoraTs) return { revisados: 0, enviados: 0 };
-
   const ventanaHoras = Math.max(1, Number(globalCfg.wa_horas_antes || 24));
-  const limiteTs = ahoraTs + ventanaHoras * 3600 * 1000;
 
   let revisados = 0;
   let enviados = 0;
 
   for (const vet of veterinariasActivas) {
+    const { fechaHoy, horaActual } = ahoraLocalParts(vet.zona_horaria);
+    // Horario permitido de envío automático en la hora local de cada veterinaria: 08:30 a 21:00
+    if (horaActual < '08:30' || horaActual >= '21:00') continue;
+    const ahoraTs = parseTurnoTimestampUTC(fechaHoy, horaActual);
+    if (!ahoraTs) continue;
+    const limiteTs = ahoraTs + ventanaHoras * 3600 * 1000;
+
     const turnos = await dbAll(
       `SELECT * FROM turnos
        WHERE veterinaria_id = ?
@@ -189,7 +198,8 @@ async function procesarRecordatoriosPendientes({ dbGet, dbAll, dbRun, ahoraLocal
         const resEnvio = await enviarMensajeWhatsApp({
           config: globalCfg,
           telefonoRaw: t.telefono,
-          mensaje
+          mensaje,
+          codigoPais: vet.codigo_pais
         });
         await dbRun(
           "UPDATE turnos SET recordatorio_enviado = 1, recordatorio_fecha_hora = ?, recordatorio_error = '' WHERE id = ?",
@@ -207,7 +217,7 @@ async function procesarRecordatoriosPendientes({ dbGet, dbAll, dbRun, ahoraLocal
         );
         await dbRun(
           "INSERT INTO whatsapp_logs (veterinaria_id, turno_id, telefono, mensaje, estado, detalle_respuesta) VALUES (?, ?, ?, ?, 'ERROR', ?)",
-          [vet.veterinaria_id, t.id, normalizarTelefonoWhatsApp(t.telefono) || t.telefono, mensaje, String(err.message || err).slice(0, 250)]
+          [vet.veterinaria_id, t.id, normalizarTelefonoWhatsApp(t.telefono, vet.codigo_pais) || t.telefono, mensaje, String(err.message || err).slice(0, 250)]
         );
       }
     }
