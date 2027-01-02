@@ -79,9 +79,28 @@
     }[c]));
   }
 
+  const MONEDAS_MAP = {
+    ARS: { simbolo: '$', locale: 'es-AR' },
+    COP: { simbolo: '$', locale: 'es-CO' },
+    MXN: { simbolo: '$', locale: 'es-MX' },
+    CLP: { simbolo: '$', locale: 'es-CL' },
+    UYU: { simbolo: '$U ', locale: 'es-UY' },
+    PYG: { simbolo: 'Gs. ', locale: 'es-PY' },
+    PEN: { simbolo: 'S/ ', locale: 'es-PE' },
+    USD: { simbolo: 'US$ ', locale: 'en-US' },
+    BOB: { simbolo: 'Bs. ', locale: 'es-BO' },
+    EUR: { simbolo: '€', locale: 'es-ES' }
+  };
+
+  function esPaisArgentina() {
+    return !vet || !vet.pais || String(vet.pais).toUpperCase() === 'AR';
+  }
+
   function fmtPesos(n) {
     const v = Number(n || 0);
-    const abs = '$' + Math.abs(v).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+    const mon = (vet && vet.moneda) || 'ARS';
+    const cfg = MONEDAS_MAP[mon] || MONEDAS_MAP.ARS;
+    const abs = cfg.simbolo + Math.abs(v).toLocaleString(cfg.locale, { maximumFractionDigits: 2 });
     return v < 0 ? '-' + abs : abs;
   }
 
@@ -97,7 +116,14 @@
     const infoEl = document.getElementById('vetInfo');
     const locEl = document.getElementById('vetUbicacion');
     if (infoEl) infoEl.textContent = `${vet.nombre_veterinaria || 'Veterinaria'} (#${vet.id})`;
-    if (locEl) locEl.textContent = vet.direccion || '';
+    const monTag = vet.moneda && vet.moneda !== 'ARS' ? ` · ${vet.moneda}` : '';
+    if (locEl) locEl.textContent = `${vet.direccion || ''}${monTag}`;
+
+    const esAr = esPaisArgentina();
+    const btnFac = document.getElementById('btnFacElec');
+    if (btnFac) btnFac.style.display = esAr ? '' : 'none';
+    const tabCfg = document.querySelector('.tab[data-tab="secConfig"]');
+    if (tabCfg) tabCfg.style.display = esAr ? '' : 'none';
   }
 
   document.getElementById('btnSalir').addEventListener('click', () => {
@@ -564,7 +590,7 @@
               const puedeComp = (cob === 'EFECTIVO' || cob === 'TRANSFERENCIA') && monto > 0;
               const btnsComp = puedeComp
                 ? `<button type="button" class="btn btn-sm" style="padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-comp="${esc(x.id)}" data-tipo="COMP_X" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Comp. X</button>
-                   <button type="button" class="btn btn-sm" style="background:#1d4ed8;padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>`
+                   ${esPaisArgentina() ? `<button type="button" class="btn btn-sm" style="background:#1d4ed8;padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-comp="${esc(x.id)}" data-tipo="FACTURA" data-monto="${monto}" data-cobro="${esc(cob)}" data-det="${esc(`${x.tipo_registro || 'Atención'} - ${nom}: ${x.detalle || ''}`)}">Factura</button>` : ''}`
                 : '';
               const btns = `<div style="display:flex;gap:4px;align-items:center;flex-wrap:nowrap">
                 <button type="button" class="btn btn-sec btn-sm" style="padding:4px 8px;font-size:11.5px;white-space:nowrap" data-hc-edit="${esc(x.id)}">Editar</button>
@@ -1807,7 +1833,7 @@
         const btns = puedeComp
           ? `<div style="display:flex;gap:5px;flex-wrap:wrap">
               <button type="button" class="btn btn-sm" data-cta-comp="${esc(m.id)}" data-tipo="COMP_X" data-monto="${montoAbs}" data-medio="${esc(medioPago)}" data-det="${esc(`Entrega saldo Cta. Cte. (${m.concepto || 'A cuenta'})`)}" data-cli="${esc(cli.cliente_nombre || '')}" data-tel="${esc(cli.cliente_telefono || '')}">Comp. X</button>
-              <button type="button" class="btn btn-sm" style="background:#1d4ed8" data-cta-comp="${esc(m.id)}" data-tipo="FACTURA" data-monto="${montoAbs}" data-medio="${esc(medioPago)}" data-det="${esc(`Entrega saldo Cta. Cte. (${m.concepto || 'A cuenta'})`)}" data-cli="${esc(cli.cliente_nombre || '')}" data-tel="${esc(cli.cliente_telefono || '')}">Factura</button>
+              ${esPaisArgentina() ? `<button type="button" class="btn btn-sm" style="background:#1d4ed8" data-cta-comp="${esc(m.id)}" data-tipo="FACTURA" data-monto="${montoAbs}" data-medio="${esc(medioPago)}" data-det="${esc(`Entrega saldo Cta. Cte. (${m.concepto || 'A cuenta'})`)}" data-cli="${esc(cli.cliente_nombre || '')}" data-tel="${esc(cli.cliente_telefono || '')}">Factura</button>` : ''}
             </div>`
           : '<small style="color:#94a3b8">-</small>';
         return `<tr>

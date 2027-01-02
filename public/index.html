@@ -347,18 +347,19 @@
         <h2 class="wiz-title">¿A qué número te contactamos?</h2>
         <p class="wiz-sub">Lo usamos para coordinar soporte, activación y tu bot de WhatsApp.</p>
         <select class="sel" id="wPais">
-          <option value="+54">Argentina (+54)</option>
-          <option value="+598">Uruguay (+598)</option>
-          <option value="+56">Chile (+56)</option>
-          <option value="+595">Paraguay (+595)</option>
-          <option value="+591">Bolivia (+591)</option>
-          <option value="+51">Perú (+51)</option>
-          <option value="+57">Colombia (+57)</option>
-          <option value="+52">México (+52)</option>
-          <option value="+34">España (+34)</option>
+          <option value="+54" data-pais="AR" data-moneda="ARS ($)">Argentina (+54)</option>
+          <option value="+57" data-pais="CO" data-moneda="COP ($)">Colombia (+57)</option>
+          <option value="+52" data-pais="MX" data-moneda="MXN ($)">México (+52)</option>
+          <option value="+56" data-pais="CL" data-moneda="CLP ($)">Chile (+56)</option>
+          <option value="+598" data-pais="UY" data-moneda="UYU ($U)">Uruguay (+598)</option>
+          <option value="+595" data-pais="PY" data-moneda="PYG (Gs.)">Paraguay (+595)</option>
+          <option value="+51" data-pais="PE" data-moneda="PEN (S/)">Perú (+51)</option>
+          <option value="+593" data-pais="EC" data-moneda="USD (US$)">Ecuador (+593)</option>
+          <option value="+591" data-pais="BO" data-moneda="BOB (Bs.)">Bolivia (+591)</option>
+          <option value="+34" data-pais="ES" data-moneda="EUR (€)">España (+34)</option>
         </select>
         <input type="tel" class="inp" id="wTelefono" placeholder="Ej: 3775 476101" />
-        <div class="wiz-hint">Seleccioná tu código de país y agregá tu número sin 0 ni 15.</div>
+        <div class="wiz-hint" id="wPaisInfo">Moneda: ARS ($) · Facturación electrónica ARCA habilitada para Argentina.</div>
       </div>
 
       <!-- Paso 2: Email -->
@@ -550,6 +551,18 @@
       wizError.style.display = 'block';
     }
 
+    document.getElementById('wPais').addEventListener('change', (e) => {
+      const opt = e.target.selectedOptions[0];
+      const pais = (opt && opt.dataset.pais) || 'AR';
+      const mon = (opt && opt.dataset.moneda) || 'ARS ($)';
+      const info = document.getElementById('wPaisInfo');
+      if (pais === 'AR') {
+        info.textContent = `Moneda: ${mon} · Facturación electrónica ARCA habilitada para Argentina.`;
+      } else {
+        info.textContent = `Moneda: ${mon} · Se utilizará Comprobante X (sin facturación electrónica ARCA).`;
+      }
+    });
+
     document.getElementById('btnStartWizard').addEventListener('click', () => {
       pasoActual = 1;
       mostrarVista('wizard');
@@ -602,11 +615,15 @@
         btnWizNext.disabled = true;
         btnWizNext.textContent = 'Creando tu veterinaria...';
         try {
-          const telCompleto = `${document.getElementById('wPais').value} ${document.getElementById('wTelefono').value.trim()}`;
+          const selPaisEl = document.getElementById('wPais');
+          const optPais = selPaisEl.selectedOptions[0];
+          const paisCodigo = (optPais && optPais.dataset.pais) || 'AR';
+          const telCompleto = `${selPaisEl.value} ${document.getElementById('wTelefono').value.trim()}`;
           const res = await fetch('/api/registro-negocio', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              pais: paisCodigo,
               telefono: telCompleto,
               email: document.getElementById('wEmail').value.trim(),
               nombre: document.getElementById('wNombre').value.trim(),
